@@ -316,13 +316,16 @@
       if (!KEY_INFO.test(b.k)) return;
       const key = b.k.replace(/\s/g, '');
       if (seen.has(key)) return;
+      if (/^0\s*(명|인|건)?$/.test(b.v.trim())) return; // '0명' 같은 미기재 값은 핵심 정보에서 제외
       seen.add(key);
       out.push({ k: b.k, v: b.v });
     });
     const field = firstField(job, ['field']);
     if (field && !out.some((o) => /직무|분야/.test(o.k))) out.unshift({ k: '채용분야', v: field });
     const head = firstField(job, ['headcount']);
-    if (head && !out.some((o) => /인원/.test(o.k))) out.push({ k: '채용인원', v: head });
+    if (head && !/^0\s*(명|인|건)?$/.test(head.trim()) && !out.some((o) => /인원/.test(o.k))) {
+      out.push({ k: '채용인원', v: head });
+    }
     return out.slice(0, 8);
   }
 
