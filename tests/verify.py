@@ -640,6 +640,20 @@ def main():
             page.wait_for_timeout(900)
             check("전국 보기 후에도 목록 유지", page.locator("#mapJobList .job").count() > 0,
                   str(page.locator("#mapJobList .job").count()))
+
+            # 7b) 확대해 둔 뒤 검색·필터로 화면 안 결과가 사라지면 그 결과로 지도를 옮긴다
+            page.locator("#mapCanvas .map-cluster").first.click()
+            page.wait_for_timeout(1300)
+            far = [j for j in open_jobs if region_of(j)[0] == "제주"]
+            needle = (far[0]["title_clean"] or far[0]["title"])[:6] if far else ""
+            if needle:
+                page.fill("#q", needle)
+                page.wait_for_timeout(1400)
+                check(f"검색 '{needle}' 결과로 지도 자동 이동", page.inner_text("#mapCount") != "0",
+                      f"목록 {page.inner_text('#mapCount')}건 · {page.inner_text('#mapScope')}")
+                page.fill("#q", "")
+                page.wait_for_timeout(900)
+
             page.get_by_role("tab", name="채용공고").click()
             page.wait_for_timeout(600)
             check("채용공고 탭 복귀 시 필터 패널 원위치",

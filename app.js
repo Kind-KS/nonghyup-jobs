@@ -351,7 +351,7 @@
   /* 공고 목록과 지도를 함께 다시 그린다(필터가 바뀔 때). */
   function refresh() {
     renderList();
-    if (state.view === 'map') renderMap();
+    if (state.view === 'map') renderMap({ fit: true });
   }
 
   /* ── 채용지도 ────────────────────────────────────────────
@@ -477,7 +477,7 @@
       .filter(Boolean).join(' · ');
   }
 
-  function renderMap() {
+  function renderMap({ fit = false } = {}) {
     MAP.list = mapJobs();
     MAP.places = buildPlaces(MAP.list);
     MAP.placeMap = new Map(MAP.places.map((p) => [p.key, p]));
@@ -504,6 +504,8 @@
     });
     MAP.marks = marks;
     renderMapList();
+    // 필터를 바꿨을 때 지금 보이는 범위에 결과가 하나도 없으면 그 결과로 지도를 옮긴다
+    if (fit && MAP.list.length && mapScopeJobs().length === 0) fitMap();
   }
 
   function mapScopeJobs() {
@@ -914,6 +916,7 @@
 
     /* ── 채용지도 도구 ── */
     $('#mapFit').addEventListener('click', fitMap);
+    $('#mapEmptyFit').addEventListener('click', fitMap);
     $('#mapClearSel').addEventListener('click', () => {
       MAP.selected = null;
       renderMapList();
