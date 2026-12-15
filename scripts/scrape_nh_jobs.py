@@ -123,6 +123,15 @@ def _is_bu(name: str) -> bool:
     return bool(flat) and flat not in DEPT_DROP and flat.endswith("부")
 
 
+REGIONAL_MARK = ("지부", "영업부", "사업부", "본부")
+
+
+def _is_regional(name: str) -> bool:
+    """지부·영업부·사업부·(지역)본부 같은 지역 단위 이름인지."""
+    flat = (name or "").replace(" ", "")
+    return any(m in flat for m in REGIONAL_MARK)
+
+
 def _sido_rest(region: str) -> str:
     """시·도 접두어를 떼고 남은 지역 표기('경기 경기본부' → '경기본부')."""
     reg = " ".join((region or "").split())
@@ -147,6 +156,9 @@ def dept_of(region: str, office: str) -> tuple[str, str]:
         if _is_bu(off):
             return off, "hq"
         return "", ""
+    # 사무소가 본부 부서명이면(예: 지역 '경기 의왕시' + office '정보보안부') 본부 부서로 본다
+    if _is_bu(off) and not _is_regional(off):
+        return off, "hq"
     cand = norm_dept_name(_sido_rest(reg))
     if _is_bu(cand):
         return cand, "branch"

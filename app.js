@@ -789,6 +789,11 @@
     const f = String(s || '').replace(/\s+/g, '');
     return !!f && !DEPT_DROP.has(f) && f.endsWith('부');
   }
+  const REGIONAL_MARK = ['지부', '영업부', '사업부', '본부'];
+  const isRegional = (s) => {
+    const f = String(s || '').replace(/\s+/g, '');
+    return REGIONAL_MARK.some((m) => f.includes(m));
+  };
   function sidoRest(region) {
     const reg = String(region || '').replace(/\s+/g, ' ').trim();
     const flat = reg.replace(/\s+/g, '');
@@ -810,6 +815,7 @@
       if (isBu(off)) return [off, 'hq'];
       return ['', ''];
     }
+    if (isBu(off) && !isRegional(off)) return [off, 'hq'];
     const cand = normDept(sidoRest(reg));
     if (isBu(cand)) return [cand, 'branch'];
     if (isBu(off)) return [off, 'branch'];

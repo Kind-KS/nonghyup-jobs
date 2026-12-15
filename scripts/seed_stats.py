@@ -58,7 +58,16 @@ def main() -> int:
             })
 
     pages_total = (read_json(LIST_CACHE_PATH) or {}).get("pages_total", 0)
-    jobs, added, updated = merge_stats(load_stats(), rows, today)
+    stats_old = load_stats()
+    # 이미 누적된 기록도 같은 규칙으로 부서명을 다시 뽑아 둔다(분류 규칙을 고쳤을 때 반영)
+    for r in stats_old.get("jobs") or []:
+        rid = str(r.get("id") or "")
+        if not rid or rid in seen:
+            continue
+        seen.add(rid)
+        rows.append({k: r.get(k, "") for k in
+                     ("corp", "title", "category", "region", "office", "start", "end", "period")} | {"id": rid})
+    jobs, added, updated = merge_stats(stats_old, rows, today)
     payload = save_stats(jobs, pages_total)
     st = payload["stats"]
     print(f"시드 {len(rows)}건 → 누적 {st['jobs']}건 (신규 {added}·갱신 {updated})")
