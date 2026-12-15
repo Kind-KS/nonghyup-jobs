@@ -501,9 +501,169 @@ def main():
             check("딥링크 페이지 예외 0건", len(s_err) == 0, "; ".join(s_err[:2]))
             sp.close()
 
+            # ── 채용지도 ──────────────────────────────────
+            print("[2d] 채용지도", flush=True)
+
+            # 1) 좌표 데이터 · 시·군·구 테이블 (파이썬 쪽에서 먼저 확인)
+            geo_tab = json.load(open(os.path.join(ROOT, "data", "sigungu_coords.json"), encoding="utf-8"))
+            geo_cache = json.load(open(os.path.join(ROOT, "data", "geo_cache.json"), encoding="utf-8"))
+            check("시·군·구 대표 좌표 테이블 250곳 이상", geo_tab.get("count", 0) >= 250,
+                  str(geo_tab.get("count")))
+            check("시·도 대표 좌표 포함", len(geo_tab.get("sido") or {}) >= 17,
+                  str(len(geo_tab.get("sido") or {})))
+            open_jobs = [j for j in data["jobs"] if is_open(j)]
+            check("진행중 공고 전부 좌표 있음", all(j.get("geo") for j in open_jobs),
+                  str([j["id"] for j in open_jobs if not j.get("geo")][:5]))
+            bad = [j["id"] for j in open_jobs
+                   if j.get("geo") and not (32 < j["geo"]["lat"] < 39.6 and 124 < j["geo"]["lng"] < 132.5)]
+            check("좌표가 모두 국내 범위", not bad, str(bad[:5]))
+            check("좌표 정확도 값은 exact/sigungu/sido/hq",
+                  {j["geo"]["precision"] for j in open_jobs} <= {"exact", "sigungu", "sido", "hq"},
+                  str({j["geo"]["precision"] for j in open_jobs}))
+            keyed = {(j.get("region") or "") + "|" + (j.get("office") or "") for j in open_jobs}
+            missing_key = [k for k in keyed if k not in (geo_cache.get("entries") or {})]
+            check(f"좌표 캐시가 (지역, 사무소) {len(keyed)}조합을 모두 담음", not missing_key,
+                  str(missing_key[:5]))
+            exact_n = len([j for j in open_jobs if j["geo"]["precision"] == "exact"])
+            check(f"정확 위치 {exact_n}건", exact_n > 0, str(exact_n))
+
+            # 2) 탭 전환 · 딥링크
+            tabs = page.inner_text("#viewTabs").split("\n")
+            check("상단 탭 3개(채용공고·채용통계·채용지도)",
+                  [t.strip() for t in tabs if t.strip()] == ["채용공고", "채용통계", "채용지도"], str(tabs))
+            page.get_by_role("tab", name="채용지도").click()
+            page.wait_for_timeout(1400)
+            check("채용지도 뷰 표시", page.locator("#viewMap").is_visible())
+            check("채용공고 뷰 숨김", page.locator("#viewJobs").is_hidden())
+            check("해시 #map", page.evaluate("location.hash") == "#map", page.evaluate("location.hash"))
+            check("필터 패널이 지도 탭으로 이동",
+                  page.locator("#mapFilterSlot #filterPanel").count() == 1
+                  and page.locator("#jobFilterSlot #filterPanel").count() == 0)
+            check("Leaflet 지도 초기화", page.locator("#mapCanvas.leaflet-container").count() == 1)
+            check("지도 범례 4단계", page.locator(".map-legend .lg").count() == 4,
+                  str(page.locator(".map-legend .lg").count()))
+
+            # 3) 마커 · 클러스터 · 집계
+            pins = page.locator("#mapCanvas .map-pin").count()
+            clusters = page.locator("#mapCanvas .map-cluster").count()
+            check(f"지도에 마커/클러스터 표시 (마커 {pins} · 클러스터 {clusters})", pins + clusters > 0)
+            tiles = page.locator("#mapCanvas .leaflet-tile-loaded").count()
+            if tiles:
+                check(f"지도 타일 {tiles}장 로드", True)
+            else:
+                skip("지도 타일 로드", "이 환경에서 타일 서버 접속 불가")
+            check(f"지도 공고 = 진행중 {len(open_jobs)}건",
+                  page.inner_text("#mapTotal").replace(",", "") == str(len(open_jobs)),
+                  page.inner_text("#mapTotal"))
+            check(f"정확 위치 {exact_n}건 표시",
+                  page.inner_text("#mapExact").replace(",", "") == str(exact_n),
+                  page.inner_text("#mapExact"))
+            approx_n = len(open_jobs) - exact_n
+            check(f"대표 위치 {approx_n}건 표시",
+                  page.inner_text("#mapApprox").replace(",", "") == str(approx_n),
+                  page.inner_text("#mapApprox"))
+            places = {(round(j["geo"]["lat"], 3), round(j["geo"]["lng"], 3)) for j in open_jobs}
+            check(f"마커 지점 {len(places)}곳",
+                  page.inner_text("#mapPlaces").replace(",", "") == str(len(places)),
+                  page.inner_text("#mapPlaces"))
+            check(f"지도 범위 목록 {len(open_jobs)}건",
+                  page.inner_text("#mapCount").replace(",", "") == str(len(open_jobs)),
+                  page.inner_text("#mapCount"))
+            check("범위 목록에도 정확도 배지", page.locator("#mapJobList .geo-tag").count() > 0,
+                  str(page.locator("#mapJobList .geo-tag").count()))
+            page.screenshot(path="/workspace/downloads/nonghyup_jobs_map_desktop.png")
+
+            # 4) 필터 연동
+            page.locator('#groupSeg button[data-group="finance"]').click()
+            page.wait_for_timeout(1100)
+            fin_n = len([j for j in open_jobs if j["group"] == "finance"])
+            check(f"지도 필터(중앙회·금융) = {fin_n}건",
+                  page.inner_text("#mapTotal").replace(",", "") == str(fin_n),
+                  page.inner_text("#mapTotal"))
+            fin_places = {(round(j["geo"]["lat"], 3), round(j["geo"]["lng"], 3))
+                          for j in open_jobs if j["group"] == "finance"}
+            check(f"필터 후 마커 지점 {len(fin_places)}곳",
+                  page.inner_text("#mapPlaces").replace(",", "") == str(len(fin_places)),
+                  page.inner_text("#mapPlaces"))
+            check("필터 후 마커/목록이 금융 공고만",
+                  all("finance" in c for c in page.locator("#mapJobList .badge.corp")
+                      .evaluate_all("els => [...new Set(els.map(e => e.className))]")),
+                  str(page.locator("#mapJobList .badge.corp")
+                      .evaluate_all("els => [...new Set(els.map(e => e.className))]")))
+            check(f"필터 후 지도 목록 {fin_n}건",
+                  page.inner_text("#mapCount").replace(",", "") == str(fin_n),
+                  page.inner_text("#mapCount"))
+            page.locator('#groupSeg button[data-group="all"]').click()
+            page.wait_for_timeout(900)
+
+            # 5) 마커 클릭 → 팝업 → 상세
+            page.locator("#mapCanvas .map-pin").first.click()
+            page.wait_for_timeout(700)
+            check("마커 팝업 열림", page.locator(".leaflet-popup").is_visible())
+            pop_n = page.locator(".pop-job").count()
+            check(f"팝업 안 공고 {pop_n}건", pop_n > 0, str(pop_n))
+            check("팝업에 위치 정확도 배지", page.locator(".leaflet-popup .geo-tag").count() == 1)
+            pop_place = page.inner_text(".leaflet-popup .pop-place")
+            check("팝업에 위치 설명", len(pop_place) > 0, pop_place[:40])
+            check("마커를 고르면 목록도 그 지점으로", page.locator("#mapClearSel").is_visible())
+            check("선택 지점이 목록 머리에 표시",
+                  pop_place.replace(" ", "")[:8] in page.inner_text("#mapScope").replace(" ", ""),
+                  f"{page.inner_text('#mapScope')} / {pop_place[:40]}")
+            page.screenshot(path="/workspace/downloads/nonghyup_jobs_map_detail.png")
+            pop_title = page.locator(".pop-job .pop-t").first.inner_text().strip()
+            page.locator(".pop-job").first.click()
+            page.wait_for_timeout(700)
+            check("팝업 공고 → 상세 시트 열림", page.locator("#sheet").is_visible())
+            check("팝업에서 연 공고 제목 일치", page.inner_text("#sheetTitle").strip() == pop_title,
+                  f"{page.inner_text('#sheetTitle')[:40]} vs {pop_title[:40]}")
+            page.click("#sheetClose")
+            page.wait_for_timeout(600)
+            check("상세를 닫으면 지도로 돌아옴", page.locator("#viewMap").is_visible()
+                  and page.evaluate("location.hash") == "#map", page.evaluate("location.hash"))
+
+            # 6) 지도 목록 → 상세
+            page.locator("#mapClearSel").click()
+            page.wait_for_timeout(500)
+            check("선택 해제 시 지도 범위 전체로 복귀",
+                  page.inner_text("#mapScope").strip().startswith("· 현재 지도 범위"),
+                  page.inner_text("#mapScope"))
+            card_id = page.locator("#mapJobList .job-hit").first.get_attribute("data-id")
+            page.locator("#mapJobList .job-hit").first.click()
+            page.wait_for_timeout(600)
+            check("지도 목록 공고 → 상세 시트", page.locator("#sheet").is_visible()
+                  and f"#job={card_id}" == page.evaluate("location.hash"), page.evaluate("location.hash"))
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(500)
+
+            # 7) 전국 보기 · 탭 복귀
+            page.locator("#mapFit").click()
+            page.wait_for_timeout(900)
+            check("전국 보기 후에도 목록 유지", page.locator("#mapJobList .job").count() > 0,
+                  str(page.locator("#mapJobList .job").count()))
+            page.get_by_role("tab", name="채용공고").click()
+            page.wait_for_timeout(600)
+            check("채용공고 탭 복귀 시 필터 패널 원위치",
+                  page.locator("#jobFilterSlot #filterPanel").count() == 1)
+            check("채용공고 탭 복귀 시 해시 제거", page.evaluate("location.hash") == "",
+                  page.evaluate("location.hash"))
+
+            # 8) #map 딥링크
+            mp_dp = ctx.new_page()
+            dp_err = []
+            mp_dp.on("pageerror", lambda e: dp_err.append(str(e)))
+            mp_dp.on("console", lambda m: dp_err.append(m.text) if m.type == "error" else None)
+            mp_dp.goto(BASE + "#map", wait_until="networkidle")
+            mp_dp.wait_for_timeout(2000)
+            check("#map 딥링크로 지도 열기", mp_dp.locator("#viewMap").is_visible())
+            check("딥링크 지도에 마커 렌더",
+                  mp_dp.locator("#mapCanvas .map-pin").count()
+                  + mp_dp.locator("#mapCanvas .map-cluster").count() > 0)
+            check("딥링크 지도 페이지 예외 0건", len(dp_err) == 0, "; ".join(dp_err[:2]))
+            mp_dp.close()
+
             print("[3] 상세 시트", flush=True)
             target = open_ids[0]
-            page.locator(f'.job-hit[data-id="{target}"]').click()
+            page.locator(f'#jobList .job-hit[data-id="{target}"]').click()
             page.wait_for_timeout(450)
             check("시트 열림", page.locator("#sheet").is_visible())
             check("시트 제목 일치", jobs[target]["title_clean"] in page.inner_text("#sheetTitle"),
@@ -559,7 +719,7 @@ def main():
             closed_ids = [j["id"] for j in data["jobs"] if j.get("end") and j["end"] < today]
             if closed_ids:
                 cid = closed_ids[0]
-                page.locator(f'.job-hit[data-id="{cid}"]').click()
+                page.locator(f'#jobList .job-hit[data-id="{cid}"]').click()
                 page.wait_for_timeout(450)
                 check("마감 공고 지원 버튼 비활성",
                       page.get_attribute("#sheetApply", "aria-disabled") == "true"
@@ -653,7 +813,7 @@ def main():
             mp.locator('#regionChips .chip[data-value="all"]').click()
             mp.wait_for_timeout(300)
 
-            mp.locator(f'.job-hit[data-id="{target}"]').click()
+            mp.locator(f'#jobList .job-hit[data-id="{target}"]').click()
             mp.wait_for_timeout(500)
             box = mp.locator("#sheet").bounding_box()
             check("모바일 바텀시트가 화면 아래에 붙음",
@@ -697,6 +857,37 @@ def main():
             mp.get_by_role("tab", name="채용공고").click()
             mp.wait_for_timeout(400)
             check("모바일 채용공고 탭 복귀", mp.locator("#viewJobs").is_visible())
+
+            # 모바일 채용지도
+            print("[4b] 모바일 채용지도", flush=True)
+            mp.get_by_role("tab", name="채용지도").click()
+            mp.wait_for_timeout(2000)
+            check("모바일 지도 뷰 표시", mp.locator("#viewMap").is_visible())
+            mbox = mp.locator("#mapCanvas").bounding_box() or {}
+            check("모바일 지도 높이 300px 이상", (mbox.get("height") or 0) >= 300, str(mbox))
+            check("모바일 지도 마커 표시",
+                  mp.locator("#mapCanvas .map-pin").count()
+                  + mp.locator("#mapCanvas .map-cluster").count() > 0)
+            check("모바일 지도 가로 스크롤 없음",
+                  mp.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"),
+                  mp.evaluate("document.documentElement.scrollWidth + '/' + window.innerWidth"))
+            check(f"모바일 지도 목록 {len(open_jobs)}건",
+                  mp.inner_text("#mapCount").replace(",", "") == str(len(open_jobs)),
+                  mp.inner_text("#mapCount"))
+            check("모바일 지도 필터 패널 이동",
+                  mp.locator("#mapFilterSlot #filterPanel").count() == 1)
+            mp.screenshot(path="/workspace/downloads/nonghyup_jobs_map_mobile.png")
+            mp.locator("#mapJobList .job-hit").first.click()
+            mp.wait_for_timeout(600)
+            mab = mp.locator("#sheetApply").bounding_box() or {}
+            check("모바일 지도 목록 → 상세 시트", mp.locator("#sheet").is_visible())
+            check("모바일 시트 지원 버튼 화면 안",
+                  (mab.get("height") or 0) >= 40 and (mab.get("y") or 0) + (mab.get("height") or 0) <= 844,
+                  f"{mab.get('y')}+{mab.get('height')}")
+            mp.locator("#sheetClose").click()
+            mp.wait_for_timeout(500)
+            check("모바일 시트 닫고 지도 유지", mp.locator("#viewMap").is_visible()
+                  and mp.evaluate("location.hash") == "#map", mp.evaluate("location.hash"))
 
             browser.close()
     finally:

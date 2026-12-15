@@ -35,6 +35,7 @@ DETAIL_URL = BASE + "/jbnf/jbnfDtl.do"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_PATH = os.path.join(ROOT, "data", "jobs.json")
 STATS_PATH = os.path.join(ROOT, "data", "stats.json")
+GEO_PATH = os.path.join(ROOT, "data", "geo_cache.json")
 CACHE_PATH = os.path.join(ROOT, "data", ".detail_cache.json")
 LIST_CACHE_PATH = os.path.join(ROOT, "data", ".list_cache.json")
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -1022,6 +1023,21 @@ def main() -> int:
         j["title_clean"] = clean_title(j.get("title", ""), j.get("corp", ""))
     save_cache(cache)
 
+    # ── 지도 좌표: 새로 들어온 (지역, 사무소)만 무료 지오코딩해 geo_cache.json 에 쌓는다 ──
+    geo_cached = 0
+    try:
+        import geocode_jobs  # scripts/geocode_jobs.py
+        jobs, geo_store = geocode_jobs.attach_geo(
+            jobs,
+            allow_network=os.environ.get("GEOCODE_OFFLINE") != "1",
+            verbose=verbose,
+            progress=lambda s: geocode_jobs.save_json(geocode_jobs.GEO_PATH, s),
+        )
+        geocode_jobs.save_json(geocode_jobs.GEO_PATH, geo_store)
+        geo_cached = len(geo_store.get("entries") or {})
+    except Exception as e:  # noqa: BLE001  — 좌표가 없어도 수집은 마친다
+        print(f"  ! 지도 좌표 계산 실패({e}) — geo 없이 저장", file=sys.stderr, flush=True)
+
     open_cnt = sum(1 for j in jobs if (j.get("end") or "") >= today.isoformat())
     today_cnt = sum(1 for j in jobs if (j.get("end") or "") == today.isoformat())
     closed_cnt = len(jobs) - open_cnt
@@ -1049,6 +1065,9 @@ def main() -> int:
         },
         "jobs": jobs,
     }
+    if geo_cached:
+        payload["geo"] = {"cached": geo_cached,
+                          "generated_at": dt.datetime.now(KST).isoformat(timespec="seconds")}
     os.makedirs(os.path.dirname(DATA_PATH), exist_ok=True)
     tmp = DATA_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -1062,7 +1081,7 @@ def main() -> int:
         print(f"  채용통계 → {STATS_PATH} ({stats_payload['stats']['jobs']}건 누적)")
 
     commit_data(
-        [DATA_PATH, STATS_PATH],
+        [DATA_PATH, STATS_PATH, GEO_PATH],
         f"chore(data): 범농협 채용공고 갱신 {open_cnt}건 진행중 / 전체 {len(jobs)}건"
         f" · 채용통계 누적 {stats_payload['stats']['jobs']}건",
     )

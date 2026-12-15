@@ -277,13 +277,21 @@
       if (kind === 'region') state.sigungu = 'all';  // 시·도를 바꾸면 시·군·구 선택은 초기화
       syncControls();
       renderChips();
-      renderList();
+      refresh();
     });
     return b;
   }
 
   /* ── 렌더: 카드 ───────────────────────────────────────── */
-  function cardHTML(job) {
+  const PRECISION_LABEL = { exact: '정확 위치', sigungu: '시·군·구 대표', sido: '시·도 대표', hq: '본부 위치' };
+  const PRECISION_RANK = { exact: 0, sigungu: 1, sido: 2, hq: 3 };
+
+  function geoTag(precision) {
+    if (!precision) return '';
+    return `<span class="geo-tag ${esc(precision)}">${esc(PRECISION_LABEL[precision] || '대표 위치')}</span>`;
+  }
+
+  function cardHTML(job, withGeo = false) {
     const d = ddayOf(job);
     const corp = corpLabel(job);
     const meta = [];
@@ -317,6 +325,7 @@
           <div class="job-meta">
             ${meta.map((m, i) => `<span>${i ? '<i class="sep">·</i>' : ''}${m}</span>`).join('')}
             ${fieldTxt ? `<span><i class="sep">·</i>${esc(fieldTxt)}</span>` : ''}
+            ${withGeo ? geoTag(job.geo && job.geo.precision) : ''}
           </div>
           <div class="job-date">
             <span>접수 <b>${esc(period)}</b></span>
@@ -337,6 +346,203 @@
     $$('.job-hit', wrap).forEach((btn) => {
       btn.addEventListener('click', () => openSheet(btn.dataset.id));
     });
+  }
+
+  /* 공고 목록과 지도를 함께 다시 그린다(필터가 바뀔 때). */
+  function refresh() {
+    renderList();
+    if (state.view === 'map') renderMap();
+  }
+
+  /* ── 채용지도 ────────────────────────────────────────────
+     위도·경도(data/jobs.json 의 geo)는 scripts/geocode_jobs.py 가 미리 계산해 둔다.
+     지도는 Leaflet + OpenStreetMap/CARTO 타일 + markercluster 로 그리고, API 키는 쓰지 않는다.
+     같은 좌표(본부·시·군·구 대표 위치)의 공고는 마커 하나에 모아 팝업 안에서 모두 고를 수 있다. */
+  const SEL = '#map';
+  const MAP = {
+    inited: false, failed: false, map: null, group: null,
+    list: [], places: [], placeMap: new Map(), selected: null, fitted: false,
+  };
+  const HOME = { center: [36.35, 127.85], zoom: 7 };
+  const LIST_LIMIT = 300;
+
+  const hasGeo = (job) => !!(job.geo && Number.isFinite(job.geo.lat) && Number.isFinite(job.geo.lng));
+  const placeKeyOf = (geo) => `${geo.lat.toFixed(3)},${geo.lng.toFixed(3)}`;
+
+  function mapJobs() {
+    return state.jobs.filter((j) => hasGeo(j) && passFilters(j));
+  }
+
+  function buildPlaces(jobs) {
+    const map = new Map();
+    jobs.forEach((j) => {
+      const key = placeKeyOf(j.geo);
+      let p = map.get(key);
+      if (!p) {
+        p = { key, lat: j.geo.lat, lng: j.geo.lng, precision: j.geo.precision,
+          rank: PRECISION_RANK[j.geo.precision] ?? 3, label: j.geo.label || '', jobs: [] };
+        map.set(key, p);
+      }
+      const rank = PRECISION_RANK[j.geo.precision] ?? 3;
+      if (rank < p.rank) { p.rank = rank; p.precision = j.geo.precision; p.label = j.geo.label || p.label; }
+      p.jobs.push(j);
+    });
+    return [...map.values()].sort((a, b) => b.jobs.length - a.jobs.length);
+  }
+
+  function pinIcon(precision) {
+    const cls = precision === 'exact' ? '' : ` ${precision}`;
+    const size = precision === 'exact' ? 16 : precision === 'sigungu' ? 14 : 12;
+    return L.divIcon({
+      className: 'map-pin-wrap',
+      html: `<span class="map-pin${cls}" style="width:${size}px;height:${size}px"></span>`,
+      iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2],
+    });
+  }
+
+  function clusterIcon(cluster) {
+    const n = cluster.getAllChildMarkers().reduce((s, m) => s + (m.__jobs || 1), 0);
+    const size = n < 10 ? 38 : n < 50 ? 46 : 54;
+    return L.divIcon({
+      className: `map-cluster ${n < 10 ? 'c1' : n < 50 ? 'c2' : 'c3'}`,
+      html: `<span>${n}</span>`, iconSize: [size, size],
+    });
+  }
+
+  function popupHTML(place) {
+    const shown = sortJobs(place.jobs).slice(0, 8);
+    const more = place.jobs.length - shown.length;
+    return `<div class="pop">
+      <div class="pop-head">${geoTag(place.precision)}<strong>${place.jobs.length}건</strong></div>
+      <p class="pop-place">${esc(place.label)}</p>
+      <div class="pop-list">${shown.map((j) => `
+        <button type="button" class="pop-job" data-id="${esc(j.id)}">
+          <span class="pop-t">${esc(displayTitle(j))}</span>
+          <span class="pop-m">${esc(corpLabel(j))} · ${esc(ddayOf(j).label)} · ${esc(fmtDate(j.end) || '마감일 미정')}</span>
+        </button>`).join('')}</div>
+      ${more > 0 ? `<p class="pop-more">${more}건 더 있어요 · 옆 목록에서 볼 수 있어요</p>` : ''}
+    </div>`;
+  }
+
+  function initMap() {
+    const el = $('#mapCanvas');
+    if (!window.L) {
+      MAP.failed = true;
+      el.innerHTML = '<p class="map-fallback">지도를 불러오지 못했어요. 목록 탭에서는 그대로 볼 수 있어요.</p>';
+      $('#mapError').hidden = false;
+      return;
+    }
+    MAP.map = L.map(el, {
+      center: HOME.center, zoom: HOME.zoom, minZoom: 6, maxZoom: 18,
+      zoomControl: true, scrollWheelZoom: true,
+    });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자',
+    }).addTo(MAP.map);
+    MAP.group = (typeof L.markerClusterGroup === 'function')
+      ? L.markerClusterGroup({
+        showCoverageOnHover: false, maxClusterRadius: 46, spiderfyOnMaxZoom: true,
+        disableClusteringAtZoom: 15, spiderfyDistanceMultiplier: 1.6,
+        iconCreateFunction: clusterIcon, chunkedLoading: true,
+      })
+      : L.layerGroup();
+    MAP.map.addLayer(MAP.group);
+    MAP.map.on('moveend', () => { if (!MAP.selected) renderMapList(); });
+    MAP.map.on('click', () => {
+      if (!MAP.selected) return;
+      MAP.selected = null;
+      renderMapList();
+    });
+    MAP.inited = true;
+    window.addEventListener('resize', () => { if (MAP.map) MAP.map.invalidateSize(); });
+  }
+
+  /* 카드 높이만큼 지도가 늦게 잡히므로 화면에 붙은 뒤 크기를 다시 알려 준다 */
+  function layoutMap() {
+    if (!MAP.map) return;
+    setTimeout(() => MAP.map.invalidateSize(), 80);
+    setTimeout(() => MAP.map.invalidateSize(), 320);
+  }
+
+  function updateMapSummary(list, places) {
+    const exact = list.filter((j) => j.geo.precision === 'exact').length;
+    $('#mapTotal').textContent = list.length.toLocaleString('ko-KR');
+    $('#mapExact').textContent = exact.toLocaleString('ko-KR');
+    $('#mapApprox').textContent = (list.length - exact).toLocaleString('ko-KR');
+    $('#mapPlaces').textContent = places.length.toLocaleString('ko-KR');
+    const stamp = fmtStamp(state.meta.generated_at);
+    $('#mapStamp').textContent = [stamp ? `${stamp} 기준` : '',
+      `공고 ${list.length.toLocaleString('ko-KR')}건 · 마커 ${places.length.toLocaleString('ko-KR')}곳`]
+      .filter(Boolean).join(' · ');
+  }
+
+  function renderMap() {
+    MAP.list = mapJobs();
+    MAP.places = buildPlaces(MAP.list);
+    MAP.placeMap = new Map(MAP.places.map((p) => [p.key, p]));
+    if (MAP.selected && !MAP.placeMap.has(MAP.selected)) MAP.selected = null;
+    updateMapSummary(MAP.list, MAP.places);
+    if (!MAP.inited) initMap();
+    if (!MAP.inited) { renderMapList(); return; }
+    const marks = new Map();
+    MAP.group.clearLayers();
+    MAP.places.forEach((p) => {
+      const m = L.marker([p.lat, p.lng], {
+        icon: pinIcon(p.precision), keyboard: true,
+        title: `${p.jobs.length}건 · ${p.label}`,
+        alt: `${p.jobs.length}건 · ${p.label}`,
+      });
+      m.__jobs = p.jobs.length;
+      m.bindPopup(popupHTML(p), { maxWidth: 320, minWidth: 220, autoPanPadding: [26, 26] });
+      m.on('click', () => {
+        MAP.selected = p.key;
+        renderMapList();
+      });
+      MAP.group.addLayer(m);
+      marks.set(p.key, m);
+    });
+    MAP.marks = marks;
+    renderMapList();
+  }
+
+  function mapScopeJobs() {
+    if (MAP.selected && MAP.placeMap.has(MAP.selected)) {
+      return MAP.placeMap.get(MAP.selected).jobs.slice();
+    }
+    const bounds = MAP.map && MAP.inited ? MAP.map.getBounds() : null;
+    if (!bounds) return MAP.list.slice();
+    return MAP.list.filter((j) => bounds.contains([j.geo.lat, j.geo.lng]));
+  }
+
+  function renderMapList() {
+    const scope = mapScopeJobs();
+    const shown = sortJobs(scope);
+    const wrap = $('#mapJobList');
+    const place = MAP.selected ? MAP.placeMap.get(MAP.selected) : null;
+    wrap.innerHTML = shown.slice(0, LIST_LIMIT).map((j) => cardHTML(j, true)).join('');
+    wrap.hidden = shown.length === 0;
+    $('#mapEmpty').hidden = shown.length > 0;
+    $('#mapCount').textContent = shown.length.toLocaleString('ko-KR');
+    $('#mapClearSel').hidden = !place;
+    let scopeText = place
+      ? `· ${place.label.length > 22 ? `${place.label.slice(0, 22)}…` : place.label}`
+      : '· 현재 지도 범위';
+    if (shown.length > LIST_LIMIT) scopeText += ` · 상위 ${LIST_LIMIT}건`;
+    $('#mapScope').textContent = scopeText;
+    $$('.job-hit', wrap).forEach((btn) => {
+      btn.addEventListener('click', () => openSheet(btn.dataset.id));
+    });
+  }
+
+  function fitMap() {
+    if (!MAP.map) return;
+    MAP.selected = null;
+    const pts = MAP.list.map((j) => [j.geo.lat, j.geo.lng]);
+    if (!pts.length) { MAP.map.setView(HOME.center, HOME.zoom); renderMapList(); return; }
+    if (pts.length === 1) { MAP.map.setView(pts[0], 13, { animate: false }); renderMapList(); return; }
+    MAP.map.fitBounds(L.latLngBounds(pts).pad(0.12), { maxZoom: 12, animate: false });
+    renderMapList();
   }
 
   /* ── 지원서 작성 ────────────────────────────────────────
@@ -561,8 +767,7 @@
       document.body.classList.add('lock');
       $('#sheetClose').focus({ preventScroll: true });
     });
-    if (history.replaceState) history.replaceState(null, '', `#job=${id}`);
-  }
+    if (history.replaceState) history.replaceState(null, '', `#job=${id}`);  }
 
   function closeSheet() {
     const id = state.openId;
@@ -575,7 +780,7 @@
       sheet.hidden = true;
       scrim.hidden = true;
     }, 300);
-    if (id && history.replaceState) history.replaceState(null, '', location.pathname + location.search);
+    if (id) setHash(hashForView());
   }
 
   /* ── 컨트롤 동기화 ───────────────────────────────────── */
@@ -609,20 +814,20 @@
       state.group = b.dataset.group;
       syncControls();
       renderChips();
-      renderList();
+      refresh();
     });
     $('#sortSeg').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-sort]');
       if (!b) return;
       state.sort = b.dataset.sort;
       syncControls();
-      renderList();
+      refresh();
     });
     $('#incClosed').addEventListener('change', (e) => {
       state.incClosed = e.target.checked;
       syncControls();
       renderChips();
-      renderList();
+      refresh();
     });
 
     let t = null;
@@ -633,7 +838,7 @@
         state.q = v.trim();
         syncControls();
         renderChips();
-        renderList();
+        refresh();
       }, 130);
     });
 
@@ -642,7 +847,7 @@
       state.incClosed = false;
       $('#q').value = '';
       $('#incClosed').checked = false;
-      syncControls(); renderChips(); renderList();
+      syncControls(); renderChips(); refresh();
     };
     $('#resetAll').addEventListener('click', reset);
     $('#emptyReset').addEventListener('click', reset);
@@ -650,7 +855,7 @@
     $('#qClear').addEventListener('click', () => {
       $('#q').value = '';
       state.q = '';
-      syncControls(); renderChips(); renderList();
+      syncControls(); renderChips(); refresh();
       $('#q').focus();
     });
 
@@ -699,12 +904,23 @@
       if (dy > 90) closeSheet();
     });
 
-    /* ── 채용공고 / 채용통계 탭 ── */
+    /* ── 채용공고 / 채용통계 / 채용지도 탭 ── */
     $('#viewTabs').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-view]');
       if (!b || b.dataset.view === state.view) return;
       setView(b.dataset.view);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    /* ── 채용지도 도구 ── */
+    $('#mapFit').addEventListener('click', fitMap);
+    $('#mapClearSel').addEventListener('click', () => {
+      MAP.selected = null;
+      renderMapList();
+    });
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('.pop-job');
+      if (b) openSheet(b.dataset.id);
     });
 
     $('#periodSeg').addEventListener('click', (e) => {
@@ -1109,32 +1325,60 @@
       현재 농협중앙회·NH농협은행 <b>${all.length.toLocaleString('ko-KR')}건</b> 중 부서 집계 <b>${withDept.toLocaleString('ko-KR')}건</b>${stamp ? ` · ${stamp} 기준` : ''}.`;
   }
 
+  function setHash(h) {
+    if (!history.replaceState) return;
+    const base = location.pathname + location.search;
+    if ((h || '') === (location.hash || '')) return;
+    history.replaceState(null, '', h ? base + h : base);
+  }
+
+  /* 상단 필터 패널은 공고 탭과 지도 탭이 함께 쓰도록 자리만 옮긴다. */
+  function placeFilters(view) {
+    const panel = $('#filterPanel');
+    const slot = view === 'map' ? $('#mapFilterSlot') : $('#jobFilterSlot');
+    if (panel && slot && panel.parentElement !== slot) slot.appendChild(panel);
+  }
+
+  const hashForView = () => (state.view === 'map' ? '#map' : state.view === 'stats' ? '#stats' : '');
+
   function setView(view, { hash = true } = {}) {
-    if (view === 'stats' && state.openId) closeSheet();
+    if (state.openId) closeSheet();
     state.view = view;
     $('#viewJobs').hidden = view !== 'jobs';
     $('#viewStats').hidden = view !== 'stats';
+    $('#viewMap').hidden = view !== 'map';
+    placeFilters(view);
     $$('#viewTabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.view === view ? 'true' : 'false'));
     document.body.classList.toggle('view-stats', view === 'stats');
+    document.body.classList.toggle('view-map', view === 'map');
     if (view === 'stats') {
       ensureStats();
-      if (hash && history.replaceState) history.replaceState(null, '', '#stats');
-    } else if (hash && history.replaceState && location.hash === '#stats') {
-      history.replaceState(null, '', location.pathname + location.search);
+      if (hash) setHash('#stats');
+      return;
     }
+    if (view === 'map') {
+      renderMap();
+      if (!MAP.fitted) { MAP.fitted = true; fitMap(); }
+      layoutMap();
+      if (hash) setHash('#map');
+      return;
+    }
+    if (hash) setHash('');
   }
 
   function onHash() {
     const h = location.hash || '';
+    if (h === '#map') { setView('map', { hash: false }); return; }
     if (h === '#stats') { setView('stats', { hash: false }); return; }
     const m = h.match(/job=([\w-]+)/);
     if (m) {
-      setView('jobs', { hash: false });
       const id = m[1];
+      if (state.view === 'map') renderMapList();
+      else setView('jobs', { hash: false });
       if (state.jobs.some((j) => j.id === id)) openSheet(id);
       return;
     }
-    if (state.view === 'stats') setView('jobs', { hash: false });
+    if (state.view !== 'jobs') setView('jobs', { hash: false });
   }
 
   /* ── 시작 ─────────────────────────────────────────────── */
@@ -1152,7 +1396,10 @@
       renderChips();
       renderList();
       const hash = location.hash || '';
-      if (hash === '#stats') {
+      if (hash === '#map') {
+        setView('map', { hash: false });
+        window.scrollTo({ top: 0 });
+      } else if (hash === '#stats') {
         setView('stats', { hash: false });
         window.scrollTo({ top: 0 });
       } else {
@@ -1167,7 +1414,7 @@
       $('#loadErrorSub').textContent = `${err.message || '알 수 없는 오류'} · 잠시 뒤 새로고침해 주세요.`;
       $('#loadError').hidden = false;
       $('#stampText').textContent = '데이터를 불러오지 못했어요';
-      if (location.hash === '#stats') setView('stats', { hash: false });
+      if (location.hash === '#stats' || location.hash === '#map') setView(location.hash.slice(1), { hash: false });
     }
     $('#retryBtn').addEventListener('click', () => { location.reload(); });
   }

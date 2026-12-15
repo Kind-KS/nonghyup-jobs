@@ -15,6 +15,9 @@
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png" />
 <link rel="icon" type="image/gif" href="favicon.gif" />
 <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+<link rel="stylesheet" href="vendor/leaflet/MarkerCluster.css" />
+<link rel="stylesheet" href="vendor/leaflet/MarkerCluster.Default.css" />
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -41,6 +44,7 @@
   <nav class="viewtabs" id="viewTabs" role="tablist" aria-label="화면">
     <button type="button" role="tab" data-view="jobs" aria-selected="true">채용공고</button>
     <button type="button" role="tab" data-view="stats" aria-selected="false">채용통계</button>
+    <button type="button" role="tab" data-view="map" aria-selected="false">채용지도</button>
   </nav>
 </div>
 
@@ -65,7 +69,8 @@
     </div>
   </section>
 
-  <section class="panel" aria-label="필터">
+  <div class="filters-slot" id="jobFilterSlot">
+  <section class="panel" id="filterPanel" aria-label="필터">
     <div class="seg seg-lg" id="groupSeg" role="tablist" aria-label="법인 구분">
       <button type="button" role="tab" data-group="all" aria-selected="true">전체</button>
       <button type="button" role="tab" data-group="finance" aria-selected="false">중앙회·금융</button>
@@ -97,6 +102,7 @@
       <button class="text-btn" id="resetAll" type="button" hidden>필터 초기화</button>
     </div>
   </section>
+  </div>
 
   <div class="listhead">
     <div class="lh-count"><strong id="listCount">0</strong><span id="listCountUnit">건</span></div>
@@ -206,6 +212,68 @@
 
 </div><!-- /viewStats -->
 
+  <div id="viewMap" hidden>
+
+    <section class="hero hero-map">
+      <div class="hero-copy">
+        <h1>채용지도</h1>
+        <p class="hero-sub">
+          진행중인 공고가 <b>어디서 사람을 뽑는지</b> 지도에서 봅니다. 마커를 누르면 그 자리 공고가 열리고,
+          목록에서 누르면 그대로 <b>상세·지원서 작성</b>으로 이어집니다.
+        </p>
+        <p class="hero-stamp"><span class="dot"></span><span id="mapStamp">지도를 불러오는 중…</span></p>
+      </div>
+      <div class="stats" id="mapSummary" aria-label="지도 요약">
+        <div class="stat"><span class="sk">지도 공고</span><strong class="sv" id="mapTotal">–</strong></div>
+        <div class="stat"><span class="sk">정확 위치</span><strong class="sv" id="mapExact">–</strong></div>
+        <div class="stat"><span class="sk">대표 위치</span><strong class="sv" id="mapApprox">–</strong></div>
+        <div class="stat"><span class="sk">마커</span><strong class="sv" id="mapPlaces">–</strong></div>
+      </div>
+    </section>
+
+    <div class="filters-slot" id="mapFilterSlot"></div>
+
+    <div class="map-layout">
+      <section class="map-card" aria-label="채용 지도">
+        <div class="map-canvas" id="mapCanvas"></div>
+        <div class="map-tools">
+          <button class="map-tool" id="mapFit" type="button">전국 보기</button>
+        </div>
+        <div class="map-legend" aria-label="좌표 정확도">
+          <span class="lg"><i class="pin exact"></i>정확 위치</span>
+          <span class="lg"><i class="pin sigungu"></i>시·군·구 대표</span>
+          <span class="lg"><i class="pin sido"></i>시·도 대표</span>
+          <span class="lg"><i class="pin hq"></i>본부</span>
+        </div>
+      </section>
+
+      <aside class="map-side" aria-label="지도 공고 목록">
+        <div class="map-side-head">
+          <p class="msc"><strong id="mapCount">0</strong>건 <span id="mapScope">지도 범위</span></p>
+          <button class="text-btn" id="mapClearSel" type="button" hidden>선택 해제</button>
+        </div>
+        <ul class="jobs jobs-compact" id="mapJobList"></ul>
+        <div class="map-side-empty" id="mapEmpty" hidden>
+          <p>이 범위에 조건에 맞는 공고가 없어요.</p>
+          <p class="small">지도를 움직이거나 ‘전국 보기’를 눌러 보세요.</p>
+        </div>
+      </aside>
+    </div>
+
+    <p class="map-note">
+      마커 위치는 공고 본문의 <b>도로명 주소</b> 또는 사무소명으로 찾은 좌표이며, 주소가 없는 공고는
+      <b>시·군·구 대표 위치</b>에 모아 표시합니다. 같은 자리에 여러 공고가 있으면 마커의 숫자를 눌러 펼쳐 보세요.
+      지도 타일 © OpenStreetMap 기여자.
+    </p>
+
+    <div class="state" id="mapError" hidden>
+      <div class="state-ico">🗺️</div>
+      <p class="state-title">지도를 불러오지 못했어요</p>
+      <p class="state-sub">목록 탭에서 공고를 계속 볼 수 있어요.</p>
+    </div>
+
+  </div><!-- /viewMap -->
+
   <footer class="foot">
     <div class="foot-card">
       <div class="foot-badge">비공식 · 오픈소스</div>
@@ -255,6 +323,8 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/leaflet/markercluster.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
