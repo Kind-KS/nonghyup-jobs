@@ -8,7 +8,7 @@
 - 현재 진행 중인 공고 전량 + 최근 마감(기본 14일) 공고만 수집한다.
 - 이미 수집된 마감 공고의 상세는 data/jobs.json 에서 재사용한다.
 - 목록은 끝 페이지까지 모두 훑어, `농협중앙회`·`NH농협은행` 공고는 마감 여부와 상관없이
-  data/stats.json 에 영구 누적한다(채용통계 탭의 월간·연간·부서(~부) 통계 원본).
+  data/stats.json 에 영구 누적한다(채용통계 탭의 월간·연간·부서 통계 원본).
 
 사용:
     python3 scripts/scrape_nh_jobs.py                # 전체 증분 수집
@@ -92,12 +92,30 @@ def region_main(region: str) -> str:
 
 STATS_CORPS = ("농협중앙회", "NH농협은행")
 
-# ── ~부 부서 추출 ────────────────────────────────────────────────────────────
-# 채용통계는 '…부'로 끝나는 부서·사무소 단위로 집계한다.
-#   본부 부서   : region 이 '본부 …'(예: '본부 농업금융부') 또는 region '본부 전체' + office 가 '…부'
-#   지부·영업부 : 시·도 하위 지역·사무소가 '…부'(예: '강원 강원영업부', office '전남광주동부사업부')
-DEPT_DROP = {"본부", "본부전체", "전체", "다수지역"}
+# ── 부서·조직 단위 추출 ──────────────────────────────────────────────────────
+# 채용통계는 공고의 사무소·지역 표기에서 '부서·조직 단위'만 뽑아 집계한다.
+#   포함 : ~부(지부·영업부·사업부·지역본부) ·~센터 ·~단 ·~실 ·~처 ·~부문
+#          ·~연구소 ·~개발원 ·~교육원 ·~육원 ·~수련원, 그리고 NH농협카드(NH카드분사)
+#   제외 : 일반 영업점·출장소(~지점·~지점장·~출장소·~<출>·~(출)), 구내식당 자치운영위원회,
+#          '경주,구미,영천,포항'처럼 영업점을 여러 곳 적은 표기, 법인명만 있는 표기
+#   scope: 본부 직속(region '본부 …'·'본부 전체')은 hq,
+#          지역 지부·영업부·사업부·지역본부·지역 금융센터·지역 단·지역 교육/수련원은 branch.
+# 앱(app.js)의 deptOf() 와 같은 규칙이어야 한다.
+DEPT_DROP = {"본부", "본부전체", "전체", "다수지역", "NH농협은행", "농협은행", "농협중앙회", "중앙본부"}
 CORP_PREFIXES = ("NH농협은행", "농협은행", "농협중앙회", "중앙본부")
+# 부서·조직 이름의 끝말
+ORG_SUFFIXES = ("부문", "연구소", "개발원", "교육원", "수련원", "센터", "육원", "부", "단", "실", "처")
+# '…단'으로 끝나지만 부서가 아닌 이름
+NOT_UNIT_TAIL = ("재단",)
+# 일반 영업점·출장소 표기
+BRANCH_TAIL = ("지점장", "지점", "출장소")
+BRANCH_MARK = ("<출>", "(출)", "（출）", "자치운영위원회")
+# 지역 조직을 뜻하는 표기 — 걸리면 branch, 아니면 본부 직속(hq)
+REGIONAL_MARK = ("지부", "영업부", "사업부", "본부", "관리단", "지원단", "추진단",
+                 "센터", "교육원", "육원", "수련원")
+# 지역 표기가 없는 사무소명 중 본부 직속으로 보는 조직
+HQ_KEYS = ("NH농협카드", "고객행복센터", "디지털여신센터", "창업농지원센터")
+NH_CARD = "NH농협카드"
 
 
 def strip_corp_prefix(name: str) -> str:
@@ -118,18 +136,39 @@ def norm_dept_name(name: str) -> str:
     return t
 
 
-def _is_bu(name: str) -> bool:
-    flat = (name or "").replace(" ", "")
-    return bool(flat) and flat not in DEPT_DROP and flat.endswith("부")
+def _flat(name: str) -> str:
+    return (name or "").replace(" ", "")
 
 
-REGIONAL_MARK = ("지부", "영업부", "사업부", "본부")
+def is_org_unit(name: str) -> bool:
+    """부서·조직 단위 이름인지(…부·센터·단·실·처·부문·연구소·개발원·교육원·육원·수련원)."""
+    flat = _flat(name)
+    if not flat or flat in DEPT_DROP or flat.endswith(NOT_UNIT_TAIL):
+        return False
+    return flat.endswith(ORG_SUFFIXES)
+
+
+def is_branch_office(name: str) -> bool:
+    """일반 영업점·출장소 표기인지(…지점·…지점장·…출장소·…<출>·…(출)·자치운영위원회·복수 지점)."""
+    flat = _flat(strip_corp_prefix(name))
+    if not flat or flat in DEPT_DROP:
+        return True
+    if any(m in flat for m in BRANCH_MARK):
+        return True
+    if flat.endswith(BRANCH_TAIL):
+        return True
+    return "," in flat or "、" in flat
 
 
 def _is_regional(name: str) -> bool:
-    """지부·영업부·사업부·(지역)본부 같은 지역 단위 이름인지."""
-    flat = (name or "").replace(" ", "")
+    """지부·영업부·사업부·(지역)본부·지역 단·지역 금융센터·지역 교육/수련원 같은 지역 조직 이름인지."""
+    flat = _flat(name)
     return any(m in flat for m in REGIONAL_MARK)
+
+
+def _is_hq_unit(name: str) -> bool:
+    flat = _flat(name)
+    return any(k in flat for k in HQ_KEYS)
 
 
 def _sido_rest(region: str) -> str:
@@ -143,27 +182,35 @@ def _sido_rest(region: str) -> str:
 
 
 def dept_of(region: str, office: str) -> tuple[str, str]:
-    """공고의 지역·사무소 표기에서 '…부' 부서명을 뽑는다.
+    """공고의 지역·사무소 표기에서 부서·조직 단위 이름을 뽑는다.
 
-    반환: (부서명, 'hq' 본부 부서 | 'branch' 지부·영업부 | '' 없음)
+    반환: (부서명, 'hq' 본부 직속 | 'branch' 지역 조직 | '' 없음)
     """
     reg = " ".join((region or "").split())
     off = norm_dept_name(office)
-    if reg.replace(" ", "").startswith("본부"):
+    # NH농협은행 NH카드분사 → NH농협카드 (이름에 '부'가 없어 따로 잡는다)
+    if _flat(strip_corp_prefix(office)) == NH_CARD or _flat(off) == NH_CARD:
+        return NH_CARD, "hq"
+    # region 이 '본부 …' → 본부 직속 부서
+    if _flat(reg).startswith("본부"):
         cand = norm_dept_name(re.sub(r"^본부\s*", "", reg))
-        if _is_bu(cand):
-            return cand, "hq"
-        if _is_bu(off):
-            return off, "hq"
+        for name in (cand, off):
+            if is_org_unit(name):
+                return name, "hq"
         return "", ""
-    # 사무소가 본부 부서명이면(예: 지역 '경기 의왕시' + office '정보보안부') 본부 부서로 본다
-    if _is_bu(off) and not _is_regional(off):
-        return off, "hq"
+    # 일반 영업점·출장소 공고는 부서 집계에서 뺀다
+    if is_branch_office(office):
+        return "", ""
+    if is_org_unit(off):
+        # 사무소가 지역 표기 없는 조직명이면 본부 직속(예: 지역 '경기 의왕시' + office '정보보안부')
+        if _is_hq_unit(off):
+            return off, "hq"
+        return off, ("branch" if _is_regional(off) else "hq")
     cand = norm_dept_name(_sido_rest(reg))
-    if _is_bu(cand):
+    if is_org_unit(cand):
+        if _is_hq_unit(cand):
+            return cand, "hq"
         return cand, "branch"
-    if _is_bu(off):
-        return off, "branch"
     return "", ""
 
 
@@ -623,7 +670,7 @@ def load_stats() -> dict:
 
 
 def stat_entry(row: dict) -> dict:
-    """목록 한 줄 → 채용통계 레코드(…부 부서명 포함)."""
+    """목록 한 줄 → 채용통계 레코드(부서·조직 단위 이름 포함)."""
     region = row.get("region", "") or ""
     office = row.get("office", "") or ""
     dept, scope = dept_of(region, office)
@@ -668,7 +715,27 @@ def merge_stats(stats: dict, rows: list[dict], today: dt.date) -> tuple[list[dic
         by_id[e["id"]] = e
         added += 1
     jobs = sorted(by_id.values(), key=lambda j: -int(j.get("id") or 0))
+    # 분류 규칙을 고쳤을 때 기존 누적분에도 바로 반영되도록 부서명을 다시 뽑는다
+    reclassify_jobs(jobs)
     return jobs, added, updated
+
+
+def reclassify_jobs(jobs: list[dict]) -> None:
+    """누적분 각각에 현재 분류 규칙을 다시 적용한다(수집 없이 재계산)."""
+    for j in jobs:
+        j["dept"], j["dept_scope"] = dept_of(j.get("region", ""), j.get("office", ""))
+        j["title_clean"] = clean_title(j.get("title", ""), j.get("corp", ""))
+        j["region_sido"] = split_region(j.get("region", ""))[0]
+
+
+def reclassify_stats() -> dict:
+    """data/stats.json 누적분 전체를 현재 분류 규칙으로 다시 계산해 저장한다."""
+    stats_old = load_stats()
+    jobs = stats_old.get("jobs") or []
+    if not jobs:
+        raise SystemExit("data/stats.json 에 누적분이 없습니다.")
+    reclassify_jobs(jobs)
+    return save_stats(jobs, int(stats_old.get("pages_total") or 0))
 
 
 def save_stats(jobs: list[dict], pages_total: int) -> dict:
@@ -789,9 +856,19 @@ def main() -> int:
     ap.add_argument("--no-reuse", action="store_true")
     ap.add_argument("--refetch-ids", default="", help="강제로 다시 받을 공고번호(콤마 구분 파일 경로)")
     ap.add_argument("--refresh-list", action="store_true", help="같은 날 목록 재사용 건너뛰기")
+    ap.add_argument("--reclassify", action="store_true",
+                    help="수집 없이 data/stats.json 누적분의 부서 분류만 다시 계산")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
     verbose = not args.quiet
+
+    if args.reclassify:
+        payload = reclassify_stats()
+        st = payload["stats"]
+        print(f"  재분류 {st['jobs']}건 · 부서 {st['departments']}곳"
+              f" · 본부 {st['by_dept_scope'].get('hq', 0)} / 지부·영업부 {st['by_dept_scope'].get('branch', 0)}"
+              f" · 부서 없음 {st['by_dept_scope'].get('none', 0)}", flush=True)
+        return 0
 
     today = dt.date.fromisoformat(args.today) if args.today else dt.datetime.now(KST).date()
     cutoff = today - dt.timedelta(days=args.days)
@@ -840,7 +917,7 @@ def main() -> int:
     stats_payload = save_stats(stat_rows, pages_total)
     if verbose:
         st = stats_payload["stats"]
-        print(f"  누적 {st['jobs']}건 (신규 {added}·갱신 {updated}) · 부서(…부) {st['departments']}곳"
+        print(f"  누적 {st['jobs']}건 (신규 {added}·갱신 {updated}) · 부서 {st['departments']}곳"
               f" · 본부 {st['by_dept_scope'].get('hq', 0)} / 지부·영업부 {st['by_dept_scope'].get('branch', 0)}",
               flush=True)
 

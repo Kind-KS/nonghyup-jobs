@@ -314,8 +314,20 @@ def main():
             sj = st["jobs"]
             dept_jobs = [j for j in sj if j.get("dept")]
             check("stats.json 로드", len(sj) > 0, f"{len(sj)}건")
-            check("부서명은 모두 ~부로 끝남", all(j["dept"].endswith("부") for j in dept_jobs),
-                  str([j["dept"] for j in dept_jobs if not j["dept"].endswith("부")][:5]))
+            ORG_SUFFIXES = ("부문", "연구소", "개발원", "교육원", "수련원", "센터", "육원", "부", "단", "실", "처")
+            UNIT_OK = ORG_SUFFIXES + ("NH농협카드",)  # 카드분사는 이름에 끝말이 없어 따로 잡는다
+            check("부서명은 모두 조직 단위(부·센터·단·연구소…)",
+                  all(j["dept"].endswith(UNIT_OK) for j in dept_jobs),
+                  str([j["dept"] for j in dept_jobs if not j["dept"].endswith(UNIT_OK)][:5]))
+            got_depts = {j["dept"] for j in dept_jobs}
+            for want in ("NH농협카드", "기술금융단", "디지털여신센터", "미래전략연구소"):
+                check(f"확대 집계에 {want} 포함", want in got_depts,
+                      str(sorted(got_depts))[:200])
+            BRANCH_WORDS = ("지점", "출장소", "<출>", "(출)")
+            branch_off = [j for j in sj if any(w in (j.get("office") or "") for w in BRANCH_WORDS)]
+            check(f"영업점·출장소 {len(branch_off)}건은 부서 집계 제외",
+                  len(branch_off) > 0 and all(not j.get("dept") for j in branch_off),
+                  str([(j["office"], j["dept"]) for j in branch_off if j.get("dept")][:5]))
             check("부서 구분값은 hq/branch",
                   {j.get("dept_scope") for j in dept_jobs} <= {"hq", "branch"},
                   str({j.get("dept_scope") for j in dept_jobs}))
@@ -353,6 +365,9 @@ def main():
             check("채용공고 뷰 숨김", page.locator("#viewJobs").is_hidden())
             check("해시 #stats", page.evaluate("location.hash") == "#stats")
             check("상단 검색창 숨김(통계 뷰)", not page.locator(".topbar-tools").is_visible())
+            check("부서 범위 첫 라벨 = '전체'",
+                  page.locator('#scopeSeg button[data-scope="all"]').inner_text().strip() == "전체",
+                  page.locator('#scopeSeg button[data-scope="all"]').inner_text())
 
             pj = period_jobs(month=want_month)
             check(f"기본 월간 KPI = {want_year}-{want_month} {len(pj)}건",
@@ -402,6 +417,7 @@ def main():
             check("부서 상세에 접수기간 표시", "~" in detail.first.locator(".dj-meta").inner_text(),
                   detail.first.locator(".dj-meta").inner_text())
             page.screenshot(path="/workspace/downloads/nonghyup_jobs_stats.png")
+            page.screenshot(path="/workspace/downloads/nonghyup_jobs_stats_updated.png")
             first.click()
             page.wait_for_timeout(200)
             check("부서 상세 다시 접기", page.locator("#deptTable .dept-row.open").count() == 0)
@@ -447,12 +463,15 @@ def main():
             hq_expected = {j["dept"] for j in hq}
             check("본부 부서만 = dept_scope hq 부서", set(hq_names) == hq_expected,
                   f"실제 {set(hq_names)} / 기대 {hq_expected}")
+            check("본부 부서만에 영업점 없음",
+                  not any(w in n for n in hq_names for w in ("지점", "출장소")), str(set(hq_names))[:160])
+            page.screenshot(path="/workspace/downloads/nonghyup_jobs_stats_hq_updated.png")
             page.get_by_role("tab", name="지부·영업부만").click()
             page.wait_for_timeout(300)
             br = period_jobs(scope="branch", month=want_month)
             check(f"지부·영업부만 KPI {len(br)}건",
                   kpi(0).replace(",", "").startswith(str(len(br))), kpi(0))
-            page.get_by_role("tab", name="전체 ~부").click()
+            page.locator('#scopeSeg button[data-scope="all"]').click()
             page.wait_for_timeout(300)
 
             # 수집 범위 안내

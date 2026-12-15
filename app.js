@@ -767,10 +767,21 @@
 
   /* ── 채용통계 뷰 ────────────────────────────────────────
      data/stats.json — 농협중앙회·NH농협은행 공고의 영구 누적본.
-     '…부'로 끝나는 부서·사무소만 집계하고, 접수 시작일이 속한 달·연도로 묶는다. */
-  const SCOPE_LABEL = { all: '전체 ~부', hq: '본부 부서만', branch: '지부·영업부만' };
-  const DEPT_DROP = new Set(['본부', '본부전체', '전체', '다수지역']);
+     부서·조직 단위(…부·센터·단·실·처·부문·연구소·개발원·교육원·육원·수련원)만 집계하고,
+     접수 시작일이 속한 달·연도로 묶는다. scripts/scrape_nh_jobs.py 의 dept_of() 와 같은 규칙. */
+  const SCOPE_LABEL = { all: '전체', hq: '본부 부서만', branch: '지부·영업부만' };
+  const DEPT_DROP = new Set(['본부', '본부전체', '전체', '다수지역', 'NH농협은행', '농협은행', '농협중앙회', '중앙본부']);
   const CORP_PREFIX = ['NH농협은행', '농협은행', '농협중앙회', '중앙본부'];
+  const ORG_SUFFIXES = ['부문', '연구소', '개발원', '교육원', '수련원', '센터', '육원', '부', '단', '실', '처'];
+  const NOT_UNIT_TAIL = ['재단'];
+  const BRANCH_TAIL = ['지점장', '지점', '출장소'];
+  const BRANCH_MARK = ['<출>', '(출)', '（출）', '자치운영위원회'];
+  const REGIONAL_MARK = ['지부', '영업부', '사업부', '본부', '관리단', '지원단', '추진단',
+    '센터', '교육원', '육원', '수련원'];
+  const HQ_KEYS = ['NH농협카드', '고객행복센터', '디지털여신센터', '창업농지원센터'];
+  const NH_CARD = 'NH농협카드';
+
+  const flatName = (s) => String(s || '').replace(/\s+/g, '');
 
   function stripCorpPrefix(s) {
     let t = String(s || '').replace(/\s+/g, ' ').trim();
@@ -785,14 +796,26 @@
     return t;
   }
   const normDept = (s) => stripCorpPrefix(s).replace(/\s*[\(（][^()（）]*[\)）]\s*$/, '').trim();
-  function isBu(s) {
-    const f = String(s || '').replace(/\s+/g, '');
-    return !!f && !DEPT_DROP.has(f) && f.endsWith('부');
+
+  function isOrgUnit(s) {
+    const f = flatName(s);
+    if (!f || DEPT_DROP.has(f) || NOT_UNIT_TAIL.some((m) => f.endsWith(m))) return false;
+    return ORG_SUFFIXES.some((m) => f.endsWith(m));
   }
-  const REGIONAL_MARK = ['지부', '영업부', '사업부', '본부'];
+  function isBranchOffice(s) {
+    const f = flatName(stripCorpPrefix(s));
+    if (!f || DEPT_DROP.has(f)) return true;
+    if (BRANCH_MARK.some((m) => f.includes(m))) return true;
+    if (BRANCH_TAIL.some((m) => f.endsWith(m))) return true;
+    return f.includes(',') || f.includes('、');
+  }
   const isRegional = (s) => {
-    const f = String(s || '').replace(/\s+/g, '');
+    const f = flatName(s);
     return REGIONAL_MARK.some((m) => f.includes(m));
+  };
+  const isHqUnit = (s) => {
+    const f = flatName(s);
+    return HQ_KEYS.some((m) => f.includes(m));
   };
   function sidoRest(region) {
     const reg = String(region || '').replace(/\s+/g, ' ').trim();
@@ -809,16 +832,21 @@
   function deptOf(region, office) {
     const reg = String(region || '').replace(/\s+/g, ' ').trim();
     const off = normDept(office);
-    if (reg.replace(/\s+/g, '').startsWith('본부')) {
+    if (flatName(stripCorpPrefix(office)) === NH_CARD || flatName(off) === NH_CARD) return [NH_CARD, 'hq'];
+    if (flatName(reg).startsWith('본부')) {
       const cand = normDept(reg.replace(/^본부\s*/, ''));
-      if (isBu(cand)) return [cand, 'hq'];
-      if (isBu(off)) return [off, 'hq'];
+      for (const name of [cand, off]) {
+        if (isOrgUnit(name)) return [name, 'hq'];
+      }
       return ['', ''];
     }
-    if (isBu(off) && !isRegional(off)) return [off, 'hq'];
+    if (isBranchOffice(office)) return ['', ''];
+    if (isOrgUnit(off)) {
+      if (isHqUnit(off)) return [off, 'hq'];
+      return [off, isRegional(off) ? 'branch' : 'hq'];
+    }
     const cand = normDept(sidoRest(reg));
-    if (isBu(cand)) return [cand, 'branch'];
-    if (isBu(off)) return [off, 'branch'];
+    if (isOrgUnit(cand)) return [cand, isHqUnit(cand) ? 'hq' : 'branch'];
     return ['', ''];
   }
 
@@ -977,12 +1005,12 @@
       <div class="kpi accent">
         <span class="k">${esc(label)} 공고</span>
         <strong class="v">${periodJobs.length.toLocaleString('ko-KR')}<small>건</small></strong>
-        <span class="d">~부 공고 · 접수 시작일 기준</span>
+        <span class="d">부서·조직 공고 · 접수 시작일 기준</span>
       </div>
       <div class="kpi">
         <span class="k">채용한 부서</span>
         <strong class="v">${depts.size.toLocaleString('ko-KR')}<small>곳</small></strong>
-        <span class="d">…부로 끝나는 부서·사무소</span>
+        <span class="d">부·센터·단 등 조직 단위</span>
       </div>
       <div class="kpi">
         <span class="k">최다 채용 부서</span>
@@ -1076,9 +1104,9 @@
     const all = stats.jobs;
     const withDept = all.filter((j) => j.dept).length;
     const stamp = fmtStamp((stats.meta && stats.meta.generated_at) || '');
-    $('#statsNote').innerHTML = `…부로 끝나는 부서·사무소 공고만 집계하며, 공고는 <b>접수 시작일</b>이 속한 달로 묶습니다.
+    $('#statsNote').innerHTML = `부·센터·단·실·처·연구소 등 조직 단위 공고만 집계하며, 공고는 <b>접수 시작일</b>이 속한 달로 묶습니다.
       수집 범위는 범농협 채용시스템 보관분(2026년 8월 이후)이고, 매일 3회 자동 수집으로 누적됩니다.
-      현재 농협중앙회·NH농협은행 <b>${all.length.toLocaleString('ko-KR')}건</b> 중 ~부 <b>${withDept.toLocaleString('ko-KR')}건</b>${stamp ? ` · ${stamp} 기준` : ''}.`;
+      현재 농협중앙회·NH농협은행 <b>${all.length.toLocaleString('ko-KR')}건</b> 중 부서 집계 <b>${withDept.toLocaleString('ko-KR')}건</b>${stamp ? ` · ${stamp} 기준` : ''}.`;
   }
 
   function setView(view, { hash = true } = {}) {

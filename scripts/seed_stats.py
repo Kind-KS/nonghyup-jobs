@@ -71,7 +71,7 @@ def main() -> int:
     payload = save_stats(jobs, pages_total)
     st = payload["stats"]
     print(f"시드 {len(rows)}건 → 누적 {st['jobs']}건 (신규 {added}·갱신 {updated})")
-    print(f"  …부 {st['with_dept']}건 · 부서 {st['departments']}곳 "
+    print(f"  부서 집힌 공고 {st['with_dept']}건 · 부서 {st['departments']}곳 "
           f"(본부 {st['by_dept_scope'].get('hq', 0)} / 지부·영업부 {st['by_dept_scope'].get('branch', 0)})")
     print(f"  기간 {st['first_start']} ~ {st['last_start']}")
     return 0
