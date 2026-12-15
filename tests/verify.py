@@ -596,6 +596,18 @@ def main():
             page.locator('#groupSeg button[data-group="all"]').click()
             page.wait_for_timeout(900)
 
+            # 마감 공고 포함 토글도 지도에 그대로 걸린다 (마감 공고도 좌표가 있어야 보인다)
+            page.locator(".switch").click()
+            page.wait_for_timeout(1300)
+            check(f"지도 '마감 공고 포함' = 전체 {total_n}건",
+                  page.inner_text("#mapTotal").replace(",", "") == str(total_n),
+                  page.inner_text("#mapTotal"))
+            page.locator(".switch").click()
+            page.wait_for_timeout(1100)
+            check(f"마감 포함 해제 = 진행중 {len(open_jobs)}건",
+                  page.inner_text("#mapTotal").replace(",", "") == str(len(open_jobs)),
+                  page.inner_text("#mapTotal"))
+
             # 5) 마커 클릭 → 팝업 → 상세
             page.locator("#mapCanvas .map-pin").first.click()
             page.wait_for_timeout(700)
