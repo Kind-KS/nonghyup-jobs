@@ -223,8 +223,9 @@ class Session:
         req = urllib.request.Request(url, headers={"Referer": LIST_URL})
         return self._read(req)
 
-    def _read(self, req, tries: int = 3) -> str:
+    def _read(self, req, tries: int = 4) -> str:
         last = None
+        backoff = (1.5, 5.0, 12.0)
         for i in range(tries):
             try:
                 with self.op.open(req, timeout=40) as r:
@@ -232,7 +233,8 @@ class Session:
                 return raw.decode("utf-8", "replace")
             except Exception as e:  # noqa: BLE001
                 last = e
-                time.sleep(1.0 + i)
+                if i < len(backoff):
+                    time.sleep(backoff[i])
         raise RuntimeError(f"request failed: {req.full_url} ({last})")
 
 
@@ -564,7 +566,14 @@ def main() -> int:
     cutoff = today - dt.timedelta(days=args.days)
 
     ses = Session()
-    ses.post_list(1)  # 세션 쿠키 확보
+    # 첫 요청이 막히면(해외 러너 IP 일시 차단 등) 잠시 쉬었다 한 번 더 시도한다
+    try:
+        ses.post_list(1)  # 세션 쿠키 확보
+    except Exception as e:  # noqa: BLE001
+        print(f"  ! 초기 접속 실패({e}) — 60초 후 재시도", file=sys.stderr, flush=True)
+        time.sleep(60)
+        ses = Session()
+        ses.post_list(1)
 
     if verbose:
         print(f"[1/3] 목록 수집 (기준일 {today}, 최근 마감 {args.days}일 포함)", flush=True)
