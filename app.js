@@ -9,9 +9,12 @@
 
   const GROUP_LABEL = { all: '전체', finance: '중앙회·금융', affiliate: '경제·유통·계열사', coop: '농·축협' };
   const DATA_URL = 'data/jobs.json';
+  const STATS_URL = 'data/stats.json';
+  const DETAIL_BASE = 'https://with.nonghyup.com/jbnf/jbnfDtl.do';
 
   const state = {
     jobs: [],
+    view: 'jobs',
     group: 'all',
     cat: 'all',
     region: 'all',       // 시·도 (또는 본부 · 전국)
@@ -655,7 +658,7 @@
     scrim.addEventListener('click', closeSheet);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && state.openId) closeSheet();
-      if (e.key === '/' && document.activeElement !== $('#q')) {
+      if (e.key === '/' && state.view === 'jobs' && document.activeElement !== $('#q')) {
         e.preventDefault();
         $('#q').focus();
       }
@@ -695,6 +698,409 @@
       startY = null;
       if (dy > 90) closeSheet();
     });
+
+    /* ── 채용공고 / 채용통계 탭 ── */
+    $('#viewTabs').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-view]');
+      if (!b || b.dataset.view === state.view) return;
+      setView(b.dataset.view);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    $('#periodSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-period]');
+      if (!b) return;
+      stats.period = b.dataset.period;
+      syncStatsControls();
+      renderStatsView();
+    });
+    $('#corpSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-corp]');
+      if (!b) return;
+      stats.corp = b.dataset.corp;
+      syncStatsControls();
+      renderStatsView();
+    });
+    $('#scopeSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-scope]');
+      if (!b) return;
+      stats.scope = b.dataset.scope;
+      syncStatsControls();
+      renderStatsView();
+    });
+    $('#yearSel').addEventListener('change', (e) => {
+      stats.year = e.target.value;
+      syncMonthToYear();
+      renderStatsView();
+    });
+    $('#monthSel').addEventListener('change', (e) => {
+      stats.month = e.target.value;
+      renderStatsView();
+    });
+    $('#chart').addEventListener('click', (e) => {
+      const b = e.target.closest('.bar');
+      if (!b) return;
+      if (stats.period === 'month') {
+        stats.month = b.dataset.key;
+        $('#monthSel').value = stats.month;
+      } else {
+        stats.year = b.dataset.key;
+        syncMonthToYear();
+        fillYearOptions();
+      }
+      renderStatsView();
+    });
+    $('#deptTable').addEventListener('click', (e) => {
+      const b = e.target.closest('.dept-hit');
+      if (!b) return;
+      const name = b.closest('.dept-row').dataset.dept;
+      stats.openDept = stats.openDept === name ? null : name;
+      renderStatsView();
+    });
+    $('#statsRetry').addEventListener('click', () => {
+      stats.loaded = false;
+      $('#statsError').hidden = true;
+      ensureStats();
+    });
+    window.addEventListener('hashchange', onHash);
+  }
+
+  /* ── 채용통계 뷰 ────────────────────────────────────────
+     data/stats.json — 농협중앙회·NH농협은행 공고의 영구 누적본.
+     '…부'로 끝나는 부서·사무소만 집계하고, 접수 시작일이 속한 달·연도로 묶는다. */
+  const SCOPE_LABEL = { all: '전체 ~부', hq: '본부 부서만', branch: '지부·영업부만' };
+  const DEPT_DROP = new Set(['본부', '본부전체', '전체', '다수지역']);
+  const CORP_PREFIX = ['NH농협은행', '농협은행', '농협중앙회', '중앙본부'];
+
+  function stripCorpPrefix(s) {
+    let t = String(s || '').replace(/\s+/g, ' ').trim();
+    let hit = true;
+    while (hit) {
+      hit = false;
+      for (const p of CORP_PREFIX) {
+        if (t.startsWith(p)) { t = t.slice(p.length).trim(); hit = true; }
+      }
+    }
+    if (t.startsWith('NH ')) t = t.slice(3).trim();
+    return t;
+  }
+  const normDept = (s) => stripCorpPrefix(s).replace(/\s*[\(（][^()（）]*[\)）]\s*$/, '').trim();
+  function isBu(s) {
+    const f = String(s || '').replace(/\s+/g, '');
+    return !!f && !DEPT_DROP.has(f) && f.endsWith('부');
+  }
+  function sidoRest(region) {
+    const reg = String(region || '').replace(/\s+/g, ' ').trim();
+    const flat = reg.replace(/\s+/g, '');
+    for (const name of SIDO_LIST) {
+      if (flat.startsWith(name)) {
+        const i = reg.indexOf(name);
+        return reg.slice(i + name.length).trim();
+      }
+    }
+    return reg;
+  }
+  /* 수집기가 dept/dept_scope 를 넣어 주지만, 혹시 빠진 옛 기록은 앱에서 같은 규칙으로 뽑는다. */
+  function deptOf(region, office) {
+    const reg = String(region || '').replace(/\s+/g, ' ').trim();
+    const off = normDept(office);
+    if (reg.replace(/\s+/g, '').startsWith('본부')) {
+      const cand = normDept(reg.replace(/^본부\s*/, ''));
+      if (isBu(cand)) return [cand, 'hq'];
+      if (isBu(off)) return [off, 'hq'];
+      return ['', ''];
+    }
+    const cand = normDept(sidoRest(reg));
+    if (isBu(cand)) return [cand, 'branch'];
+    if (isBu(off)) return [off, 'branch'];
+    return ['', ''];
+  }
+
+  const stats = {
+    loaded: false,
+    loading: false,
+    meta: null,
+    jobs: [],
+    period: 'month',
+    year: '',
+    month: '',
+    corp: 'all',
+    scope: 'all',
+    openDept: null,
+  };
+
+  function statJob(j) {
+    if (j._ready) return j;
+    if (!j.dept || !j.dept_scope) {
+      const [d, sc] = deptOf(j.region, j.office);
+      if (!j.dept) j.dept = d;
+      if (!j.dept_scope) j.dept_scope = sc;
+    }
+    j._month = (j.start || j.end || '').slice(0, 7);
+    j._year = j._month.slice(0, 4);
+    j._date = j.start || j.end || '';
+    j._ready = true;
+    return j;
+  }
+
+  const todayStr = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+  const fmtShort = (s) => (s ? `${s.slice(5, 7)}.${s.slice(8, 10)}` : '');
+  const statsYears = () => [...new Set(stats.jobs.map((j) => j._year).filter(Boolean))].sort().reverse();
+  const scopeName = () => SCOPE_LABEL[stats.scope] || SCOPE_LABEL.all;
+  const corpName = () => (stats.corp === 'all' ? '전체 법인' : stats.corp);
+
+  async function ensureStats() {
+    if (stats.loaded || stats.loading) return;
+    stats.loading = true;
+    try {
+      const res = await fetch(STATS_URL, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      stats.jobs = (data.jobs || []).map(statJob);
+      stats.meta = data;
+      stats.loaded = true;
+      $('#statsError').hidden = true;
+      initStatsControls();
+      renderStatsView();
+    } catch (err) {
+      $('#statsStamp').textContent = '통계 데이터를 불러오지 못했어요';
+      $('#statsErrorSub').textContent = `${err.message || '알 수 없는 오류'} · 잠시 뒤 새로고침해 주세요.`;
+      $('#statsError').hidden = false;
+    } finally {
+      stats.loading = false;
+    }
+  }
+
+  function initStatsControls() {
+    const years = statsYears();
+    const now = new Date();
+    const curYear = String(now.getFullYear());
+    if (!years.length) { stats.year = curYear; stats.month = pad(now.getMonth() + 1); return; }
+    if (!years.includes(stats.year)) stats.year = curYear && years.includes(curYear) ? curYear : years[0];
+    const counts = new Map();
+    stats.jobs.forEach((j) => {
+      if (j._year !== stats.year || !j._month) return;
+      const m = j._month.slice(5, 7);
+      counts.set(m, (counts.get(m) || 0) + 1);
+    });
+    const withData = [...counts.keys()].sort();
+    const curMonth = pad(now.getMonth() + 1);
+    if (!counts.has(stats.month)) {
+      stats.month = stats.year === curYear && counts.has(curMonth)
+        ? curMonth
+        : (withData[withData.length - 1] || curMonth);
+    }
+    fillYearOptions();
+    fillMonthOptions();
+    syncStatsControls();
+  }
+
+  function fillYearOptions() {
+    const years = statsYears();
+    const list = years.length ? years : [stats.year];
+    $('#yearSel').innerHTML = list.map((y) => `<option value="${esc(y)}">${esc(y)}년</option>`).join('');
+    if (!list.includes(stats.year)) stats.year = list[0];
+    $('#yearSel').value = stats.year;
+  }
+
+  function fillMonthOptions(scoped) {
+    const counts = new Map();
+    (scoped || scopeJobs()).forEach((j) => {
+      if (j._year !== stats.year || !j._month) return;
+      const m = j._month.slice(5, 7);
+      counts.set(m, (counts.get(m) || 0) + 1);
+    });
+    const opts = [];
+    for (let i = 1; i <= 12; i += 1) {
+      const m = pad(i);
+      const n = counts.get(m) || 0;
+      opts.push(`<option value="${m}">${i}월${n ? ` · ${n}건` : ''}</option>`);
+    }
+    $('#monthSel').innerHTML = opts.join('');
+    $('#monthSel').value = stats.month;
+  }
+
+  function syncStatsControls() {
+    $$('#periodSeg button').forEach((b) => b.setAttribute('aria-selected', b.dataset.period === stats.period ? 'true' : 'false'));
+    $$('#corpSeg button').forEach((b) => b.setAttribute('aria-selected', b.dataset.corp === stats.corp ? 'true' : 'false'));
+    $$('#scopeSeg button').forEach((b) => b.setAttribute('aria-selected', b.dataset.scope === stats.scope ? 'true' : 'false'));
+    $('#monthWrap').hidden = stats.period !== 'month';
+  }
+
+  function scopeJobs() {
+    return stats.jobs.filter((j) => j.dept
+      && (stats.corp === 'all' || j.corp === stats.corp)
+      && (stats.scope === 'all' || j.dept_scope === stats.scope));
+  }
+
+  const inPeriod = (j) => (stats.period === 'month'
+    ? j._month === `${stats.year}-${stats.month}`
+    : j._year === stats.year);
+
+  function syncMonthToYear() {
+    const months = stats.jobs.filter((j) => j._year === stats.year && j._month)
+      .map((j) => j._month.slice(5, 7)).sort();
+    if (!months.includes(stats.month)) stats.month = months[months.length - 1] || stats.month;
+  }
+
+  function renderStatsView() {
+    if (!stats.loaded) return;
+    const scoped = scopeJobs();
+    const periodJobs = scoped.filter(inPeriod);
+    if (stats.period === 'month') fillMonthOptions(scoped);
+    renderStatsKpis(periodJobs, scoped);
+    renderChart(scoped);
+    renderDeptTable(periodJobs);
+    renderStatsNote();
+    const stamp = fmtStamp((stats.meta && stats.meta.generated_at) || '');
+    $('#statsStamp').textContent = `${stamp ? `${stamp} 기준 · ` : ''}농협중앙회·NH농협은행 ${stats.jobs.length.toLocaleString('ko-KR')}건 누적`;
+  }
+
+  function renderStatsKpis(periodJobs, scoped) {
+    const depts = new Map();
+    periodJobs.forEach((j) => depts.set(j.dept, (depts.get(j.dept) || 0) + 1));
+    const top = [...depts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'))[0];
+    const openNow = scoped.filter((j) => (j.end || '') >= todayStr()).length;
+    const label = stats.period === 'month'
+      ? `${stats.year}년 ${Number(stats.month)}월`
+      : `${stats.year}년`;
+    $('#kpis').innerHTML = `
+      <div class="kpi accent">
+        <span class="k">${esc(label)} 공고</span>
+        <strong class="v">${periodJobs.length.toLocaleString('ko-KR')}<small>건</small></strong>
+        <span class="d">~부 공고 · 접수 시작일 기준</span>
+      </div>
+      <div class="kpi">
+        <span class="k">채용한 부서</span>
+        <strong class="v">${depts.size.toLocaleString('ko-KR')}<small>곳</small></strong>
+        <span class="d">…부로 끝나는 부서·사무소</span>
+      </div>
+      <div class="kpi">
+        <span class="k">최다 채용 부서</span>
+        <strong class="v dept">${top ? esc(top[0]) : '–'}</strong>
+        <span class="d">${top ? `${top[1]}건` : '해당 기간 공고 없음'}</span>
+      </div>
+      <div class="kpi">
+        <span class="k">현재 진행중</span>
+        <strong class="v">${openNow.toLocaleString('ko-KR')}<small>건</small></strong>
+        <span class="d">${esc(corpName())} · ${esc(scopeName())}</span>
+      </div>`;
+  }
+
+  function renderChart(scoped) {
+    const bars = [];
+    if (stats.period === 'month') {
+      const y = stats.year;
+      const counts = new Map();
+      scoped.forEach((j) => {
+        if (j._month.startsWith(`${y}-`)) counts.set(j._month.slice(5, 7), (counts.get(j._month.slice(5, 7)) || 0) + 1);
+      });
+      for (let i = 1; i <= 12; i += 1) {
+        const m = pad(i);
+        bars.push({ key: m, label: `${i}월`, n: counts.get(m) || 0, active: m === stats.month });
+      }
+      $('#chartTitle').textContent = `${y}년 월별 채용 추이`;
+    } else {
+      const counts = new Map();
+      scoped.forEach((j) => { if (j._year) counts.set(j._year, (counts.get(j._year) || 0) + 1); });
+      const years = [...counts.keys()].sort();
+      (years.length ? years : [stats.year]).forEach((y) => {
+        bars.push({ key: y, label: `${y}년`, n: counts.get(y) || 0, active: y === stats.year });
+      });
+      $('#chartTitle').textContent = '연도별 채용 추이';
+    }
+    const max = Math.max(1, ...bars.map((b) => b.n));
+    const H = window.innerWidth <= 420 ? 116 : 130;
+    const total = bars.reduce((s, b) => s + b.n, 0);
+    $('#chartSub').textContent = `합계 ${total}건 · ${corpName()} · ${scopeName()}`;
+    $('#chart').innerHTML = bars.map((b) => `
+      <button class="bar" type="button" data-key="${esc(b.key)}" aria-pressed="${b.active}"
+        aria-label="${esc(b.label)} ${b.n}건">
+        <span class="bar-col">
+          <span class="bar-val">${b.n || ''}</span>
+          <span class="bar-fill${b.n ? '' : ' zero'}" style="height:${b.n ? Math.max(5, Math.round((b.n / max) * H)) : 3}px"></span>
+        </span>
+        <span class="bar-lb">${esc(b.label)}</span>
+      </button>`).join('');
+  }
+
+  function renderDeptTable(periodJobs) {
+    const map = new Map();
+    periodJobs.forEach((j) => {
+      let e = map.get(j.dept);
+      if (!e) { e = { dept: j.dept, corp: new Set(), n: 0, last: '', jobs: [] }; map.set(j.dept, e); }
+      e.n += 1;
+      e.corp.add(j.corp);
+      if (j._date > e.last) e.last = j._date;
+      e.jobs.push(j);
+    });
+    const rows = [...map.values()].sort((a, b) => b.n - a.n
+      || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0)
+      || a.dept.localeCompare(b.dept, 'ko'));
+    if (stats.openDept && !map.has(stats.openDept)) stats.openDept = null;
+    $('#deptEmpty').hidden = rows.length > 0;
+    $('#deptHead').hidden = rows.length === 0;
+    $('#deptSub').textContent = `${rows.length}곳 · ${periodJobs.length}건`;
+    $('#deptTable').innerHTML = rows.map((e, i) => {
+      const open = stats.openDept === e.dept;
+      const corp = e.corp.size > 1 ? `${e.corp.size}개 법인` : [...e.corp][0] || '';
+      const detail = open ? `<div class="dept-detail">${e.jobs.map((j) => `
+        <a class="dept-job" href="${esc(`${DETAIL_BASE}?jbnfSqno=${j.id}`)}" target="_blank" rel="noopener">
+          <span class="dj-title">${esc(j.title_clean || j.title || '공고')}</span>
+          <span class="dj-meta">${esc([j.corp, j.category, j.period || `${fmtDate(j.start)} ~ ${fmtDate(j.end)}`].filter(Boolean).join(' · '))} ↗</span>
+        </a>`).join('')}</div>` : '';
+      return `<div class="dept-row${open ? ' open' : ''}" data-dept="${esc(e.dept)}">
+        <button class="dept-hit" type="button" aria-expanded="${open}">
+          <span class="rank">${i + 1}</span>
+          <span class="name">${esc(e.dept)}</span>
+          <span class="corp">${esc(corp)}</span>
+          <span class="n">${e.n}<small>건</small></span>
+          <span class="last">${esc(fmtShort(e.last) || '–')}</span>
+          <span class="chev" aria-hidden="true"></span>
+        </button>
+        ${detail}
+      </div>`;
+    }).join('');
+  }
+
+  function renderStatsNote() {
+    const all = stats.jobs;
+    const withDept = all.filter((j) => j.dept).length;
+    const stamp = fmtStamp((stats.meta && stats.meta.generated_at) || '');
+    $('#statsNote').innerHTML = `…부로 끝나는 부서·사무소 공고만 집계하며, 공고는 <b>접수 시작일</b>이 속한 달로 묶습니다.
+      수집 범위는 범농협 채용시스템 보관분(2026년 8월 이후)이고, 매일 3회 자동 수집으로 누적됩니다.
+      현재 농협중앙회·NH농협은행 <b>${all.length.toLocaleString('ko-KR')}건</b> 중 ~부 <b>${withDept.toLocaleString('ko-KR')}건</b>${stamp ? ` · ${stamp} 기준` : ''}.`;
+  }
+
+  function setView(view, { hash = true } = {}) {
+    if (view === 'stats' && state.openId) closeSheet();
+    state.view = view;
+    $('#viewJobs').hidden = view !== 'jobs';
+    $('#viewStats').hidden = view !== 'stats';
+    $$('#viewTabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.view === view ? 'true' : 'false'));
+    document.body.classList.toggle('view-stats', view === 'stats');
+    if (view === 'stats') {
+      ensureStats();
+      if (hash && history.replaceState) history.replaceState(null, '', '#stats');
+    } else if (hash && history.replaceState && location.hash === '#stats') {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  }
+
+  function onHash() {
+    const h = location.hash || '';
+    if (h === '#stats') { setView('stats', { hash: false }); return; }
+    const m = h.match(/job=([\w-]+)/);
+    if (m) {
+      setView('jobs', { hash: false });
+      const id = m[1];
+      if (state.jobs.some((j) => j.id === id)) openSheet(id);
+      return;
+    }
+    if (state.view === 'stats') setView('jobs', { hash: false });
   }
 
   /* ── 시작 ─────────────────────────────────────────────── */
@@ -711,15 +1117,23 @@
       syncControls();
       renderChips();
       renderList();
-      const m = (location.hash || '').match(/job=([\w-]+)/);
-      if (m) {
-        const id = m[1];
-        if (state.jobs.some((j) => j.id === id)) openSheet(id);
+      const hash = location.hash || '';
+      if (hash === '#stats') {
+        setView('stats', { hash: false });
+        window.scrollTo({ top: 0 });
+      } else {
+        setView('jobs', { hash: false });
+        const m = hash.match(/job=([\w-]+)/);
+        if (m) {
+          const id = m[1];
+          if (state.jobs.some((j) => j.id === id)) openSheet(id);
+        }
       }
     } catch (err) {
       $('#loadErrorSub').textContent = `${err.message || '알 수 없는 오류'} · 잠시 뒤 새로고침해 주세요.`;
       $('#loadError').hidden = false;
       $('#stampText').textContent = '데이터를 불러오지 못했어요';
+      if (location.hash === '#stats') setView('stats', { hash: false });
     }
     $('#retryBtn').addEventListener('click', () => { location.reload(); });
   }

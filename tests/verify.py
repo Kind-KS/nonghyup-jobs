@@ -308,6 +308,180 @@ def main():
             check(f"필터 해제 후 전체 {open_n}건", cards(page).count() == open_n,
                   f"실제 {cards(page).count()}건")
 
+            # ── 채용통계 ──────────────────────────────────
+            print("[2c] 채용통계 탭", flush=True)
+            st = json.load(open(os.path.join(ROOT, "data", "stats.json"), encoding="utf-8"))
+            sj = st["jobs"]
+            dept_jobs = [j for j in sj if j.get("dept")]
+            check("stats.json 로드", len(sj) > 0, f"{len(sj)}건")
+            check("부서명은 모두 ~부로 끝남", all(j["dept"].endswith("부") for j in dept_jobs),
+                  str([j["dept"] for j in dept_jobs if not j["dept"].endswith("부")][:5]))
+            check("부서 구분값은 hq/branch",
+                  {j.get("dept_scope") for j in dept_jobs} <= {"hq", "branch"},
+                  str({j.get("dept_scope") for j in dept_jobs}))
+            check("법인은 농협중앙회·NH농협은행만",
+                  {j["corp"] for j in sj} <= {"농협중앙회", "NH농협은행"},
+                  str({j["corp"] for j in sj}))
+
+            def skey(j):
+                return (j.get("start") or j.get("end") or "")[:7]
+
+            years = sorted({skey(j)[:4] for j in sj if skey(j)}, reverse=True)
+            cur = time.localtime()
+            cur_year, cur_month = f"{cur.tm_year}", f"{cur.tm_mon:02d}"
+            want_year = cur_year if cur_year in years else (years[0] if years else cur_year)
+            months_with = sorted({skey(j)[5:7] for j in sj if skey(j)[:4] == want_year and skey(j)})
+            want_month = cur_month if cur_month in months_with else (months_with[-1] if months_with else cur_month)
+
+            def scoped(corp="all", scope="all"):
+                return [j for j in dept_jobs
+                        if (corp == "all" or j["corp"] == corp)
+                        and (scope == "all" or j.get("dept_scope") == scope)]
+
+            def period_jobs(corp="all", scope="all", year=None, month=None):
+                y = year or want_year
+                if month:
+                    return [j for j in scoped(corp, scope) if skey(j) == f"{y}-{month}"]
+                return [j for j in scoped(corp, scope) if skey(j)[:4] == y]
+
+            def kpi(n, page_obj=page):
+                return page_obj.locator("#kpis .kpi").nth(n).locator(".v").inner_text()
+
+            page.get_by_role("tab", name="채용통계").click()
+            page.wait_for_timeout(500)
+            check("채용통계 뷰 표시", page.locator("#viewStats").is_visible())
+            check("채용공고 뷰 숨김", page.locator("#viewJobs").is_hidden())
+            check("해시 #stats", page.evaluate("location.hash") == "#stats")
+            check("상단 검색창 숨김(통계 뷰)", not page.locator(".topbar-tools").is_visible())
+
+            pj = period_jobs(month=want_month)
+            check(f"기본 월간 KPI = {want_year}-{want_month} {len(pj)}건",
+                  kpi(0).replace(",", "").startswith(str(len(pj))), kpi(0))
+            depts = {}
+            for j in pj:
+                depts[j["dept"]] = depts.get(j["dept"], 0) + 1
+            check(f"KPI 부서 수 = {len(depts)}곳",
+                  kpi(1).replace(",", "") == f"{len(depts)}곳", kpi(1))
+            top_dept = sorted(depts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0] if depts else "–"
+            check("KPI 최다 채용 부서", kpi(2) == top_dept, f"{kpi(2)} vs {top_dept}")
+            open_now = [j for j in scoped() if (j.get("end") or "") >= data["today"]]
+            check(f"KPI 현재 진행중 = {len(open_now)}건",
+                  kpi(3).replace(",", "") == f"{len(open_now)}건", kpi(3))
+
+            check("월간 차트 12개 막대", page.locator("#chart .bar").count() == 12,
+                  str(page.locator("#chart .bar").count()))
+            bars = page.locator("#chart .bar").evaluate_all(
+                "els => els.map(e => [e.dataset.key, Number(e.querySelector('.bar-val').textContent || 0)])")
+            expect_bars = {f"{m:02d}": len([j for j in scoped() if skey(j) == f"{want_year}-{m:02d}"])
+                           for m in range(1, 13)}
+            check("월별 막대 값 일치", dict(bars) == expect_bars,
+                  f"실제 {dict(bars)} / 기대 {expect_bars}")
+            check("선택한 달 막대 강조",
+                  page.locator(f'#chart .bar[data-key="{want_month}"]').get_attribute("aria-pressed") == "true")
+
+            rows = page.locator("#deptTable .dept-row")
+            check(f"부서별 표 {len(depts)}줄", rows.count() == len(depts), f"실제 {rows.count()}줄")
+            first = page.locator("#deptTable .dept-row .dept-hit").first
+            check("1위 부서 = 최다 채용 부서", first.locator(".name").inner_text() == top_dept,
+                  first.locator(".name").inner_text())
+            check("1위 부서 건수", first.locator(".n").inner_text().replace("건", "") == str(depts.get(top_dept)),
+                  first.locator(".n").inner_text())
+            ns = page.locator("#deptTable .dept-row .n").evaluate_all(
+                "els => els.map(e => Number(e.textContent.replace('건','')))")
+            check("부서 표 건수 내림차순", ns == sorted(ns, reverse=True), str(ns[:8]))
+
+            # 부서를 누르면 그 부서의 실제 공고 목록이 열린다
+            first.click()
+            page.wait_for_timeout(250)
+            detail = page.locator("#deptTable .dept-row.open .dept-detail .dept-job")
+            check(f"부서 상세 공고 {depts.get(top_dept)}건", detail.count() == depts.get(top_dept),
+                  f"실제 {detail.count()}건")
+            href0 = detail.first.get_attribute("href") or ""
+            check("부서 상세 링크 = 공식 원문",
+                  href0.startswith("https://with.nonghyup.com/jbnf/jbnfDtl.do?jbnfSqno="), href0[:80])
+            check("부서 상세에 접수기간 표시", "~" in detail.first.locator(".dj-meta").inner_text(),
+                  detail.first.locator(".dj-meta").inner_text())
+            page.screenshot(path="/workspace/downloads/nonghyup_jobs_stats.png")
+            first.click()
+            page.wait_for_timeout(200)
+            check("부서 상세 다시 접기", page.locator("#deptTable .dept-row.open").count() == 0)
+
+            # 연간 보기
+            page.get_by_role("tab", name="연간").click()
+            page.wait_for_timeout(300)
+            check("연간 보기에서 월 선택 숨김", page.locator("#monthWrap").is_hidden())
+            yj = period_jobs()
+            check(f"연간 KPI = {want_year} {len(yj)}건",
+                  kpi(0).replace(",", "").startswith(str(len(yj))), kpi(0))
+            check("연도별 막대 수 = 연도 수", page.locator("#chart .bar").count() == len(years),
+                  f"{page.locator('#chart .bar').count()} vs {len(years)}")
+            ybars = page.locator("#chart .bar").evaluate_all(
+                "els => els.map(e => [e.dataset.key, Number(e.querySelector('.bar-val').textContent || 0)])")
+            check("연도별 막대 값 일치",
+                  dict(ybars) == {y: len([j for j in scoped() if skey(j)[:4] == y]) for y in years},
+                  str(ybars))
+            page.get_by_role("tab", name="월간").click()
+            page.wait_for_timeout(300)
+
+            # 법인 필터
+            page.get_by_role("tab", name="농협중앙회").click()
+            page.wait_for_timeout(300)
+            jo = period_jobs(corp="농협중앙회", month=want_month)
+            check(f"법인 '농협중앙회' KPI {len(jo)}건",
+                  kpi(0).replace(",", "").startswith(str(len(jo))), kpi(0))
+            corps_shown = page.locator("#deptTable .dept-row .corp").evaluate_all(
+                "els => els.filter(e => e.offsetParent).map(e => e.textContent.trim())")
+            check("법인 필터 시 표에도 농협중앙회만", all(c in ("농협중앙회", "") for c in corps_shown),
+                  str(set(corps_shown)))
+            page.locator('#corpSeg button[data-corp="all"]').click()
+            page.wait_for_timeout(300)
+
+            # 부서 범위 필터
+            page.get_by_role("tab", name="본부 부서만").click()
+            page.wait_for_timeout(300)
+            hq = period_jobs(scope="hq", month=want_month)
+            check(f"본부 부서만 KPI {len(hq)}건",
+                  kpi(0).replace(",", "").startswith(str(len(hq))), kpi(0))
+            hq_names = page.locator("#deptTable .dept-row .name").evaluate_all(
+                "els => els.map(e => e.textContent.trim())")
+            hq_expected = {j["dept"] for j in hq}
+            check("본부 부서만 = dept_scope hq 부서", set(hq_names) == hq_expected,
+                  f"실제 {set(hq_names)} / 기대 {hq_expected}")
+            page.get_by_role("tab", name="지부·영업부만").click()
+            page.wait_for_timeout(300)
+            br = period_jobs(scope="branch", month=want_month)
+            check(f"지부·영업부만 KPI {len(br)}건",
+                  kpi(0).replace(",", "").startswith(str(len(br))), kpi(0))
+            page.get_by_role("tab", name="전체 ~부").click()
+            page.wait_for_timeout(300)
+
+            # 수집 범위 안내
+            note = page.inner_text("#statsNote")
+            check("수집 범위 안내 문구", "접수 시작일" in note and "자동 수집" in note, note[:80])
+            check("통계 기준 시각 표시", "누적" in page.inner_text("#statsStamp"),
+                  page.inner_text("#statsStamp"))
+
+            # 탭 복귀
+            page.get_by_role("tab", name="채용공고").click()
+            page.wait_for_timeout(400)
+            check("채용공고 탭 복귀", page.locator("#viewJobs").is_visible()
+                  and page.locator("#viewStats").is_hidden())
+            check("복귀 시 해시 제거", page.evaluate("location.hash") == "", page.evaluate("location.hash"))
+            check(f"복귀 후 목록 {open_n}건 유지", cards(page).count() == open_n,
+                  f"실제 {cards(page).count()}건")
+
+            # #stats 딥링크
+            sp = ctx.new_page()
+            s_err = []
+            sp.on("pageerror", lambda e: s_err.append(str(e)))
+            sp.goto(BASE + "#stats", wait_until="networkidle")
+            sp.wait_for_timeout(700)
+            check("#stats 딥링크로 통계 열기", sp.locator("#viewStats").is_visible())
+            check("딥링크 통계 차트 렌더", sp.locator("#chart .bar").count() == 12,
+                  str(sp.locator("#chart .bar").count()))
+            check("딥링크 페이지 예외 0건", len(s_err) == 0, "; ".join(s_err[:2]))
+            sp.close()
+
             print("[3] 상세 시트", flush=True)
             target = open_ids[0]
             page.locator(f'.job-hit[data-id="{target}"]').click()
@@ -340,14 +514,17 @@ def main():
             try:
                 with page.expect_popup(timeout=25000) as pinfo:
                     page.click("#sheetApply")
-                pop = pinfo.value
-                pop.wait_for_load_state("domcontentloaded", timeout=30000)
-                pop.wait_for_timeout(2500)
-                purl, ptext = pop.url, pop.inner_text("body")
-                pop.close()
-                check("직링크가 공식 온라인 입사지원 화면을 연다",
-                      "encoSpt" in purl and "온라인 입사지원" in ptext,
-                      purl[:110].replace("\n", " "))
+                pill = pinfo.value
+                pill.wait_for_load_state("domcontentloaded", timeout=30000)
+                pill.wait_for_timeout(2500)
+                purl, ptext = pill.url, pill.inner_text("body")
+                pill.close()
+                if purl.startswith("chrome-error"):
+                    skip("직링크 실제 열림 확인", "이 환경에서 바깥 사이트 접속 불가")
+                else:
+                    check("직링크가 공식 온라인 입사지원 화면을 연다",
+                          "encoSpt" in purl and "온라인 입사지원" in ptext,
+                          purl[:110].replace("\n", " "))
             except Exception as e:  # noqa: BLE001
                 skip("직링크 실제 열림 확인", f"바깥 사이트 응답 없음: {type(e).__name__}")
 
@@ -476,6 +653,31 @@ def main():
             mp.wait_for_timeout(400)
             check("빈 결과 상태", mp.locator("#empty").is_visible())
             mp.screenshot(path="/workspace/downloads/nonghyup_jobs_mobile_empty.png")
+            mp.fill("#q", "")
+            mp.wait_for_timeout(300)
+
+            # 모바일 채용통계
+            mp.get_by_role("tab", name="채용통계").click()
+            mp.wait_for_timeout(700)
+            check("모바일 채용통계 표시", mp.locator("#viewStats").is_visible())
+            check("모바일 통계 막대 12개", mp.locator("#chart .bar").count() == 12,
+                  str(mp.locator("#chart .bar").count()))
+            check("모바일 통계 가로 스크롤 없음",
+                  mp.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"),
+                  mp.evaluate("document.documentElement.scrollWidth + '/' + window.innerWidth"))
+            check("모바일 통계 부서 표 표시", mp.locator("#deptTable .dept-row").count() > 0,
+                  str(mp.locator("#deptTable .dept-row").count()))
+            mb = mp.locator("#deptTable .dept-row .dept-hit").first
+            mb.click()
+            mp.wait_for_timeout(300)
+            check("모바일 부서 상세 열림", mp.locator("#deptTable .dept-row.open .dept-job").count() > 0)
+            check("모바일 부서 상세 가로 스크롤 없음",
+                  mp.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"),
+                  mp.evaluate("document.documentElement.scrollWidth + '/' + window.innerWidth"))
+            mp.screenshot(path="/workspace/downloads/nonghyup_jobs_stats_mobile.png", full_page=True)
+            mp.get_by_role("tab", name="채용공고").click()
+            mp.wait_for_timeout(400)
+            check("모바일 채용공고 탭 복귀", mp.locator("#viewJobs").is_visible())
 
             browser.close()
     finally:

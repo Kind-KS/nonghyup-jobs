@@ -37,7 +37,16 @@
   </div>
 </header>
 
+<div class="wrap viewtabs-wrap">
+  <nav class="viewtabs" id="viewTabs" role="tablist" aria-label="화면">
+    <button type="button" role="tab" data-view="jobs" aria-selected="true">채용공고</button>
+    <button type="button" role="tab" data-view="stats" aria-selected="false">채용통계</button>
+  </nav>
+</div>
+
 <main class="wrap">
+
+<div id="viewJobs">
 
   <section class="hero">
     <div class="hero-copy">
@@ -48,7 +57,7 @@
       </p>
       <p class="hero-stamp"><span class="dot"></span><span id="stampText">공고를 불러오는 중…</span></p>
     </div>
-    <div class="stats" id="stats" aria-label="요약">
+    <div class="stats" id="jobSummary" aria-label="요약">
       <div class="stat"><span class="sk">진행중</span><strong class="sv" id="statOpen">–</strong></div>
       <div class="stat"><span class="sk">오늘 마감</span><strong class="sv hot" id="statToday">–</strong></div>
       <div class="stat"><span class="sk">D-3 이내</span><strong class="sv soon" id="statD3">–</strong></div>
@@ -112,6 +121,90 @@
     <p class="state-sub" id="loadErrorSub">잠시 뒤 새로고침해 주세요.</p>
     <button class="btn ghost" id="retryBtn" type="button">다시 시도</button>
   </div>
+
+</div><!-- /viewJobs -->
+
+<div id="viewStats" hidden>
+
+  <section class="hero hero-stats">
+    <div class="hero-copy">
+      <h1>채용통계</h1>
+      <p class="hero-sub">
+        농협중앙회 · NH농협은행 공고를 <b>…부</b>로 끝나는 부서·사무소 기준으로
+        월간·연간 추이와 부서 순위로 보여 줍니다.
+      </p>
+      <p class="hero-stamp"><span class="dot"></span><span id="statsStamp">통계를 불러오는 중…</span></p>
+    </div>
+  </section>
+
+  <section class="panel panel-stats" aria-label="통계 조건">
+    <div class="filter-row first">
+      <span class="filter-label">기간</span>
+      <div class="ctl-row">
+        <div class="seg seg-sm" id="periodSeg" role="tablist" aria-label="기간 단위">
+          <button type="button" role="tab" data-period="month" aria-selected="true">월간</button>
+          <button type="button" role="tab" data-period="year" aria-selected="false">연간</button>
+        </div>
+        <label class="select"><span class="select-lb">연도</span><select id="yearSel" aria-label="연도"></select></label>
+        <label class="select" id="monthWrap"><span class="select-lb">월</span><select id="monthSel" aria-label="월"></select></label>
+      </div>
+    </div>
+
+    <div class="filter-row">
+      <span class="filter-label">법인</span>
+      <div class="seg seg-sm" id="corpSeg" role="tablist" aria-label="법인">
+        <button type="button" role="tab" data-corp="all" aria-selected="true">전체</button>
+        <button type="button" role="tab" data-corp="농협중앙회" aria-selected="false">농협중앙회</button>
+        <button type="button" role="tab" data-corp="NH농협은행" aria-selected="false">NH농협은행</button>
+      </div>
+    </div>
+
+    <div class="filter-row">
+      <span class="filter-label">부서 범위</span>
+      <div class="seg seg-sm" id="scopeSeg" role="tablist" aria-label="부서 범위">
+        <button type="button" role="tab" data-scope="all" aria-selected="true">전체 ~부</button>
+        <button type="button" role="tab" data-scope="hq" aria-selected="false">본부 부서만</button>
+        <button type="button" role="tab" data-scope="branch" aria-selected="false">지부·영업부만</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="kpis" id="kpis" aria-label="요약"></div>
+
+  <section class="card" aria-label="채용 추이">
+    <div class="card-head">
+      <h2 id="chartTitle">월별 채용 추이</h2>
+      <span class="card-sub" id="chartSub"></span>
+    </div>
+    <div class="chart" id="chart"></div>
+  </section>
+
+  <section class="card" aria-label="부서별 통계">
+    <div class="card-head">
+      <h2>부서별 채용 통계</h2>
+      <span class="card-sub" id="deptSub"></span>
+    </div>
+    <div class="dept-head" id="deptHead" aria-hidden="true">
+      <span class="c-rank">#</span>
+      <span class="c-name">부서</span>
+      <span class="c-corp">법인</span>
+      <span class="c-n">공고</span>
+      <span class="c-last">최근</span>
+    </div>
+    <div class="dept-table" id="deptTable"></div>
+    <p class="dept-empty" id="deptEmpty" hidden>조건에 맞는 ~부 공고가 없어요. 기간이나 부서 범위를 바꿔 보세요.</p>
+  </section>
+
+  <p class="stats-note" id="statsNote"></p>
+
+  <div class="state" id="statsError" hidden>
+    <div class="state-ico">⚠️</div>
+    <p class="state-title">통계 데이터를 불러오지 못했어요</p>
+    <p class="state-sub" id="statsErrorSub">잠시 뒤 새로고침해 주세요.</p>
+    <button class="btn ghost" id="statsRetry" type="button">다시 시도</button>
+  </div>
+
+</div><!-- /viewStats -->
 
   <footer class="foot">
     <div class="foot-card">

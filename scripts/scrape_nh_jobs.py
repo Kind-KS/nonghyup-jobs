@@ -7,6 +7,8 @@
 - 상세: GET  /jbnf/jbnfDtl.do?jbnfSqno=<번호>
 - 현재 진행 중인 공고 전량 + 최근 마감(기본 14일) 공고만 수집한다.
 - 이미 수집된 마감 공고의 상세는 data/jobs.json 에서 재사용한다.
+- 목록은 끝 페이지까지 모두 훑어, `농협중앙회`·`NH농협은행` 공고는 마감 여부와 상관없이
+  data/stats.json 에 영구 누적한다(채용통계 탭의 월간·연간·부서(~부) 통계 원본).
 
 사용:
     python3 scripts/scrape_nh_jobs.py                # 전체 증분 수집
@@ -32,6 +34,7 @@ LIST_URL = BASE + "/jbnf/jbnfLst.do"
 DETAIL_URL = BASE + "/jbnf/jbnfDtl.do"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_PATH = os.path.join(ROOT, "data", "jobs.json")
+STATS_PATH = os.path.join(ROOT, "data", "stats.json")
 CACHE_PATH = os.path.join(ROOT, "data", ".detail_cache.json")
 LIST_CACHE_PATH = os.path.join(ROOT, "data", ".list_cache.json")
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -85,6 +88,71 @@ def region_main(region: str) -> str:
     if r.startswith("전국"):
         return "전국"
     return "본부"
+
+
+STATS_CORPS = ("농협중앙회", "NH농협은행")
+
+# ── ~부 부서 추출 ────────────────────────────────────────────────────────────
+# 채용통계는 '…부'로 끝나는 부서·사무소 단위로 집계한다.
+#   본부 부서   : region 이 '본부 …'(예: '본부 농업금융부') 또는 region '본부 전체' + office 가 '…부'
+#   지부·영업부 : 시·도 하위 지역·사무소가 '…부'(예: '강원 강원영업부', office '전남광주동부사업부')
+DEPT_DROP = {"본부", "본부전체", "전체", "다수지역"}
+CORP_PREFIXES = ("NH농협은행", "농협은행", "농협중앙회", "중앙본부")
+
+
+def strip_corp_prefix(name: str) -> str:
+    """'NH농협은행 전주시지부' → '전주시지부', 'NH 송탄지점' → '송탄지점'."""
+    t = " ".join((name or "").split())
+    for p in CORP_PREFIXES:
+        while t.startswith(p):
+            t = t[len(p):].strip()
+    if t.startswith("NH "):
+        t = t[3:].strip()
+    return t
+
+
+def norm_dept_name(name: str) -> str:
+    """부서명 정리: 앞 법인 표기 제거, 괄호 접미어 제거('자산운용부(손해)' → '자산운용부')."""
+    t = strip_corp_prefix(name)
+    t = re.sub(r"\s*[\(（][^()（）]*[\)）]\s*$", "", t).strip()
+    return t
+
+
+def _is_bu(name: str) -> bool:
+    flat = (name or "").replace(" ", "")
+    return bool(flat) and flat not in DEPT_DROP and flat.endswith("부")
+
+
+def _sido_rest(region: str) -> str:
+    """시·도 접두어를 떼고 남은 지역 표기('경기 경기본부' → '경기본부')."""
+    reg = " ".join((region or "").split())
+    for name in REGIONS + ["전국"]:
+        if reg.replace(" ", "").startswith(name):
+            idx = reg.find(name)
+            return reg[idx + len(name):].strip()
+    return reg
+
+
+def dept_of(region: str, office: str) -> tuple[str, str]:
+    """공고의 지역·사무소 표기에서 '…부' 부서명을 뽑는다.
+
+    반환: (부서명, 'hq' 본부 부서 | 'branch' 지부·영업부 | '' 없음)
+    """
+    reg = " ".join((region or "").split())
+    off = norm_dept_name(office)
+    if reg.replace(" ", "").startswith("본부"):
+        cand = norm_dept_name(re.sub(r"^본부\s*", "", reg))
+        if _is_bu(cand):
+            return cand, "hq"
+        if _is_bu(off):
+            return off, "hq"
+        return "", ""
+    cand = norm_dept_name(_sido_rest(reg))
+    if _is_bu(cand):
+        return cand, "branch"
+    if _is_bu(off):
+        return off, "branch"
+    return "", ""
 
 
 def split_region(region: str) -> tuple[str, str]:
@@ -501,6 +569,132 @@ def parse_detail(html: str, row: dict) -> dict:
 
 
 # ── 수집 흐름 ────────────────────────────────────────────────────────────────
+def commit_data(paths: list[str], message: str) -> None:
+    """GitHub Actions 에서 돌 때만 수집 결과를 커밋·푸시한다.
+
+    워크플로 파일(`.github/workflows/*`)은 GitHub App 권한(`workflows`)이 없어 수정할 수 없으므로,
+    워크플로는 그대로 두고 수집기가 data/jobs.json·data/stats.json 을 직접 올린다.
+    로컬 실행에서는 아무것도 하지 않는다.
+    """
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    import subprocess
+
+    def run(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(args, capture_output=True, text=True)
+
+    run("git", "add", *paths)
+    if run("git", "diff", "--cached", "--quiet").returncode == 0:
+        print("  커밋할 변경 없음", flush=True)
+        return
+    run("git", "config", "user.name", "github-actions[bot]")
+    run("git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+    run("git", "commit", "-m", message)
+    branch = os.environ.get("GITHUB_REF_NAME") or "main"
+    run("git", "pull", "--rebase", "--autostash", "origin", branch)
+    pushed = run("git", "push")
+    if pushed.returncode != 0:
+        print(f"  ! 커밋 푸시 실패: {pushed.stderr.strip()[:300]}", file=sys.stderr, flush=True)
+    else:
+        print(f"  커밋·푸시 완료: {message}", flush=True)
+
+
+def load_stats() -> dict:
+    try:
+        with open(STATS_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("jobs"), list):
+            return data
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+    return {}
+
+
+def stat_entry(row: dict) -> dict:
+    """목록 한 줄 → 채용통계 레코드(…부 부서명 포함)."""
+    region = row.get("region", "") or ""
+    office = row.get("office", "") or ""
+    dept, scope = dept_of(region, office)
+    start = row.get("start", "") or ""
+    end = row.get("end", "") or ""
+    return {
+        "id": str(row["id"]),
+        "corp": row.get("corp", ""),
+        "title": row.get("title", ""),
+        "title_clean": clean_title(row.get("title", ""), row.get("corp", "")),
+        "category": row.get("category", ""),
+        "region": region,
+        "region_sido": split_region(region)[0],
+        "office": office,
+        "start": start,
+        "end": end,
+        "period": row.get("period", "") or (f"{start} ~ {end}" if start and end else ""),
+        "dept": dept,
+        "dept_scope": scope,
+    }
+
+
+def merge_stats(stats: dict, rows: list[dict], today: dt.date) -> tuple[list[dict], int, int]:
+    """기존 누적분을 지우지 않고 공고번호(id) 기준으로 병합한다."""
+    by_id: dict[str, dict] = {str(j.get("id")): j for j in stats.get("jobs", []) if j.get("id")}
+    added = updated = 0
+    for r in rows:
+        if (r.get("corp") or "") not in STATS_CORPS:
+            continue
+        e = stat_entry(r)
+        old = by_id.get(e["id"])
+        if old:
+            changed = False
+            for k, v in e.items():
+                if v and old.get(k) != v:
+                    old[k] = v
+                    changed = True
+            if changed:
+                updated += 1
+            continue
+        e["first_seen"] = today.isoformat()
+        by_id[e["id"]] = e
+        added += 1
+    jobs = sorted(by_id.values(), key=lambda j: -int(j.get("id") or 0))
+    return jobs, added, updated
+
+
+def save_stats(jobs: list[dict], pages_total: int) -> dict:
+    by_corp: dict[str, int] = {}
+    by_scope: dict[str, int] = {}
+    starts: list[str] = []
+    for j in jobs:
+        by_corp[j.get("corp", "")] = by_corp.get(j.get("corp", ""), 0) + 1
+        scope = j.get("dept_scope") or "none"
+        by_scope[scope] = by_scope.get(scope, 0) + 1
+        d = j.get("start") or j.get("end") or ""
+        if d:
+            starts.append(d)
+    payload = {
+        "source": LIST_URL,
+        "site": "범농협 채용시스템",
+        "corps": list(STATS_CORPS),
+        "generated_at": dt.datetime.now(KST).isoformat(timespec="seconds"),
+        "pages_total": pages_total,
+        "stats": {
+            "jobs": len(jobs),
+            "with_dept": sum(1 for j in jobs if j.get("dept")),
+            "by_corp": by_corp,
+            "by_dept_scope": by_scope,
+            "first_start": min(starts) if starts else "",
+            "last_start": max(starts) if starts else "",
+            "departments": len({j["dept"] for j in jobs if j.get("dept")}),
+        },
+        "jobs": jobs,
+    }
+    os.makedirs(os.path.dirname(STATS_PATH), exist_ok=True)
+    tmp = STATS_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, STATS_PATH)
+    return payload
+
+
 def load_existing() -> dict[str, dict]:
     try:
         with open(DATA_PATH, encoding="utf-8") as f:
@@ -530,6 +724,7 @@ def save_cache(cache: dict[str, dict]) -> None:
 
 def scan_listing(ses: Session, today: dt.date, cutoff: dt.date,
                  max_pages: int | None, verbose: bool) -> tuple[list[dict], int]:
+    """목록을 끝 페이지까지 훑는다(채용통계 누적을 위해 마감이 오래된 페이지도 포함)."""
     rows: list[dict] = []
     seen: set[str] = set()
     page = 1
@@ -561,14 +756,9 @@ def scan_listing(ses: Session, today: dt.date, cutoff: dt.date,
                 continue
             if end_d >= cutoff:
                 all_old = False
-        if verbose:
+        if verbose and (page % 20 == 0 or page == 1 or (pages_total and page == pages_total)):
             print(f"  page {page:>3}/{pages_total}  +{fresh}건  (누적 {len(rows)})", flush=True)
         stale_pages = stale_pages + 1 if all_old else 0
-        # 목록이 최신 등록순이므로, 마감이 오래된 페이지만 3장 연속이면 조기 종료
-        if stale_pages >= 3:
-            if verbose:
-                print(f"  → 마감 지난 구간 3페이지 연속, 조기 종료(p{page})", flush=True)
-            break
         if pages_total and page >= pages_total:
             break
         if max_pages and page >= max_pages:
@@ -629,6 +819,18 @@ def main() -> int:
             os.replace(LIST_CACHE_PATH + ".tmp", LIST_CACHE_PATH)
         except OSError:
             pass
+
+    # ── 채용통계 누적(농협중앙회·NH농협은행, 마감 여부 무관) ──────────────
+    if verbose:
+        print(f"[1b] 채용통계 누적 — 목록 {len(rows)}건 중 농협중앙회·NH농협은행", flush=True)
+    stats_old = load_stats()
+    stat_rows, added, updated = merge_stats(stats_old, rows, today)
+    stats_payload = save_stats(stat_rows, pages_total)
+    if verbose:
+        st = stats_payload["stats"]
+        print(f"  누적 {st['jobs']}건 (신규 {added}·갱신 {updated}) · 부서(…부) {st['departments']}곳"
+              f" · 본부 {st['by_dept_scope'].get('hq', 0)} / 지부·영업부 {st['by_dept_scope'].get('branch', 0)}",
+              flush=True)
 
     def in_scope(r: dict) -> bool:
         end = r.get("end") or ""
@@ -768,6 +970,13 @@ def main() -> int:
         print(f"[3/3] 저장 완료 → {DATA_PATH}", flush=True)
         print(f"  공고 {len(jobs)}건 · 진행중 {open_cnt} · 오늘마감 {today_cnt} · 마감 {closed_cnt}")
         print(f"  신규 상세 {fetched} · 재사용 {reused} · 실패 {failed} · 전체 페이지 {pages_total}")
+        print(f"  채용통계 → {STATS_PATH} ({stats_payload['stats']['jobs']}건 누적)")
+
+    commit_data(
+        [DATA_PATH, STATS_PATH],
+        f"chore(data): 범농협 채용공고 갱신 {open_cnt}건 진행중 / 전체 {len(jobs)}건"
+        f" · 채용통계 누적 {stats_payload['stats']['jobs']}건",
+    )
     return 0
 
 
