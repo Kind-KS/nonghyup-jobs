@@ -38,4 +38,6 @@ jobs:
           fi
           COUNT=$(python3 -c "import json;d=json.load(open('data/jobs.json'));print(f\"{d['stats']['open']}건 진행중 / 전체 {d['stats']['jobs']}건\")")
           git commit -m "chore(data): 범농협 채용공고 갱신 ${COUNT}"
+          # 실행 중 다른 커밋(수동 푸시·다른 실행)이 올라왔을 수 있으니 rebase 후 푸시
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
           git push
