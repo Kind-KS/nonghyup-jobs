@@ -87,6 +87,33 @@ def region_main(region: str) -> str:
     return "본부"
 
 
+def split_region(region: str) -> tuple[str, str]:
+    """지역 표기를 (시·도, 시·군·구/세부 지역) 두 단계로 나눈다.
+
+    예) "전남 광양시"        -> ("전남", "광양시")
+        "경기 전체"          -> ("경기", "경기 전체")      # 도 전역
+        "서울 서울본부"      -> ("서울", "본부")           # 시·도 본부
+        "본부 자산운용부(손해)" -> ("본부", "자산운용부(손해)")
+        "다수 지역"          -> ("본부", "다수 지역")
+    """
+    raw = re.sub(r"\s+", " ", (region or "").strip())
+    flat = raw.replace(" ", "")
+    sido = ""
+    for name in REGIONS + ["전국"]:
+        if flat.startswith(name):
+            sido = name
+            break
+    if not sido:
+        rest = re.sub(r"^본부\s*", "", raw).strip()
+        return "본부", "본부 전체" if not rest or rest == "전체" else rest
+    rest = raw[len(sido):].strip() if raw.startswith(sido) else flat[len(sido):]
+    if not rest or rest == "전체":
+        return sido, f"{sido} 전체"
+    if rest.replace(" ", "") == f"{sido}본부":
+        return sido, "본부"
+    return sido, rest
+
+
 # ── HTML 도우미 ──────────────────────────────────────────────────────────────
 class TableParser(HTMLParser):
     """rowspan/colspan 을 반영해 표를 2차원 배열로 만든다."""
@@ -447,6 +474,8 @@ def parse_detail(html: str, row: dict) -> dict:
         "category_desc": row.get("category_desc", ""),
         "region": row.get("region", ""),
         "region_main": region_main(row.get("region", "")),
+        "region_sido": split_region(row.get("region", ""))[0],
+        "region_sub": split_region(row.get("region", ""))[1],
         "office": row.get("office", ""),
         "start": start,
         "end": end,
@@ -683,6 +712,8 @@ def main() -> int:
                 "id": r["id"], "seq": int(r["id"]),
                 "corp": r.get("corp", ""), "group": group_of(r.get("corp", "")),
                 "region_main": region_main(r.get("region", "")),
+                "region_sido": split_region(r.get("region", ""))[0],
+                "region_sub": split_region(r.get("region", ""))[1],
                 "url": f"{DETAIL_URL}?jbnfSqno={r['id']}",
                 "detail_ok": bool(old and old.get("detail_ok")),
             })

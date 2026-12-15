@@ -10,8 +10,10 @@
 <meta property="og:title" content="범농협 채용공고 — 한눈에 보기" />
 <meta property="og:description" content="농협중앙회·NH농협금융·경제지주·계열사·농·축협 채용공고를 진행중·마감임박순으로 모아 보는 비공식 오픈소스 뷰어." />
 <meta property="og:type" content="website" />
-<link rel="icon" href="favicon.svg" type="image/svg+xml" />
 <link rel="icon" href="favicon.ico" sizes="any" />
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png" />
+<link rel="icon" type="image/gif" href="favicon.gif" />
 <link rel="apple-touch-icon" href="apple-touch-icon.png" />
 <link rel="stylesheet" href="styles.css" />
 </head>
@@ -20,7 +22,7 @@
 <header class="topbar">
   <div class="wrap topbar-in">
     <a class="brand" href="./" aria-label="범농협 채용공고 처음으로">
-      <img class="mark" src="icon-192.png" alt="" width="28" height="28" />
+      <img class="brand-logo" src="assets/logo.png" alt="NH농협" width="120" height="30" />
       <span class="brand-txt">범농협 채용공고</span>
       <span class="brand-tag">JOBS</span>
     </a>
@@ -70,6 +72,11 @@
     <div class="filter-row">
       <span class="filter-label">지역</span>
       <div class="chips" id="regionChips" role="group" aria-label="지역"></div>
+    </div>
+
+    <div class="filter-row sub" id="sigunguRow" hidden>
+      <span class="filter-label" id="sigunguLabel">시·군·구</span>
+      <div class="chips" id="sigunguChips" role="group" aria-label="시·군·구"></div>
     </div>
 
     <div class="filter-foot">
@@ -125,6 +132,7 @@
       <p class="foot-fine">
         공고 정보는 공식 사이트에서 자동으로 수집하며, 사이트 사정에 따라 지연되거나 누락될 수 있습니다.
         지원 전 반드시 공식 원문의 접수기간·자격요건을 확인하세요.
+        상단 로고·파비콘은 NH농협 심볼이며 그 상표권은 NH농협에 있습니다.
       </p>
     </div>
   </footer>
@@ -144,8 +152,11 @@
   </header>
   <div class="sheet-body" id="sheetBody"></div>
   <div class="sheet-foot">
-    <a class="btn primary" id="sheetLink" href="#" target="_blank" rel="noopener">채용시스템에서 원문 보기 ↗</a>
-    <button class="btn ghost" id="sheetCopy" type="button">공고 링크 복사</button>
+    <a class="btn primary apply" id="sheetApply" href="#" target="_blank" rel="noopener">지원서 작성하기 <span class="ext" aria-hidden="true">↗</span></a>
+    <div class="sheet-foot-sub">
+      <a class="btn ghost" id="sheetLink" href="#" target="_blank" rel="noopener">공고 원문 ↗</a>
+      <button class="btn ghost" id="sheetCopy" type="button">링크 복사</button>
+    </div>
   </div>
 </section>
 

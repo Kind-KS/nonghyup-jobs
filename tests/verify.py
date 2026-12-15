@@ -9,10 +9,15 @@ import socketserver
 import sys
 import threading
 import time
+import urllib.parse
+import urllib.request
 
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+from scrape_nh_jobs import split_region  # noqa: E402  (지역 파싱 규칙을 앱과 같은 것으로 검증)
+
 PORT = 8791
 BASE = f"http://127.0.0.1:{PORT}/"
 
@@ -22,6 +27,12 @@ results = []
 def check(name, cond, detail=""):
     results.append((bool(cond), name, detail))
     print(("  ✅ " if cond else "  ❌ ") + name + (f"  — {detail}" if detail else ""), flush=True)
+
+
+def skip(name, detail=""):
+    """바깥 사이트·네트워크 사정으로 확인할 수 없는 항목(실패로 세지 않음)."""
+    results.append((True, name + " (건너뜀)", detail))
+    print("  ⏭ " + name + (f"  — {detail}" if detail else ""), flush=True)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -63,6 +74,29 @@ def main():
     open_ids = [j["id"] for j in data["jobs"] if j["end"] >= today]
     open_n = len(open_ids)
     total_n = len(data["jobs"])
+
+    def is_open(job):
+        """앱의 판단과 같게: 마감일이 없거나 오늘 이후면 진행중."""
+        return not job.get("end") or job["end"] >= today
+
+    def region_of(job):
+        """(시·도, 시·군·구) — 앱·수집기가 쓰는 같은 규칙."""
+        return split_region(job.get("region", ""))
+
+    def hay(j):
+        parts = [j.get("title"), j.get("corp"), j.get("office"), j.get("region"),
+                 j.get("category"), j.get("note"), j.get("contact"), j.get("extra"),
+                 " ".join(" ".join(str(v) for v in f.values() if isinstance(v, str))
+                          for f in j.get("fields") or []),
+                 " ".join(f'{q.get("label")} {q.get("text")}' for q in j.get("qualify") or [])]
+        return "".join(str(x) for x in parts if x).replace(" ", "")
+
+    def http_ok(path):
+        try:
+            with urllib.request.urlopen(BASE + path, timeout=10) as r:
+                return r.status, r.headers.get("Content-Type", ""), len(r.read())
+        except Exception as e:  # noqa: BLE001
+            return 0, str(e), 0
 
     httpd = serve()
     errors, page_errors = [], []
@@ -152,13 +186,6 @@ def main():
             page.fill("#q", "은행")
             page.wait_for_timeout(420)
             cnt = cards(page).count()
-            def hay(j):
-                parts = [j.get("title"), j.get("corp"), j.get("office"), j.get("region"),
-                         j.get("category"), j.get("note"), j.get("contact"), j.get("extra"),
-                         " ".join(" ".join(str(v) for v in f.values() if isinstance(v, str))
-                                  for f in j.get("fields") or []),
-                         " ".join(f'{q.get("label")} {q.get("text")}' for q in j.get("qualify") or [])]
-                return "".join(str(x) for x in parts if x).replace(" ", "")
             expect_ids = {i for i in open_ids if "은행" in hay(jobs[i])}
             shown_ids = {page.locator("#jobList .job-hit").nth(k).get_attribute("data-id")
                          for k in range(cnt)}
@@ -178,6 +205,93 @@ def main():
             page.locator(".switch").click()
             page.wait_for_timeout(250)
 
+            print("[2b] 시·도 > 시·군·구", flush=True)
+            check("시·도를 고르기 전에는 시·군·구 줄 숨김", page.locator("#sigunguRow").is_hidden())
+
+            page.locator('#regionChips .chip[data-value="경기"]').click()
+            page.wait_for_timeout(250)
+            check("시·도 선택 시 시·군·구 줄 표시", page.locator("#sigunguRow").is_visible())
+            check("시·군·구 줄 이름", page.inner_text("#sigunguLabel").strip() == "시·군·구",
+                  page.inner_text("#sigunguLabel"))
+
+            gg_open = [j for j in data["jobs"] if is_open(j) and region_of(j)[0] == "경기"]
+            expect_sub = {}
+            for j in gg_open:
+                expect_sub[region_of(j)[1]] = expect_sub.get(region_of(j)[1], 0) + 1
+            chips = page.locator("#sigunguChips .chip").evaluate_all(
+                "els => els.map(e => [e.dataset.value, Number(e.querySelector('.n').textContent)])")
+            rendered = {v: n for v, n in chips if v != "all"}
+            check(f"경기 시·군·구 칩 {len(expect_sub)}종", rendered == expect_sub,
+                  f"실제 {len(rendered)}종 / 기대 {len(expect_sub)}종")
+            check("시·군·구 '전체' 칩 = 경기 진행중 건수",
+                  chips[0][0] == "all" and chips[0][1] == len(gg_open), str(chips[:1]))
+            check("'경기 전체'(도 전역) 칩이 두 번째", chips[1][0] == "경기 전체", str(chips[1:2]))
+            tail = [n for _, n in chips[2:]]
+            check("시·군·구 칩 건수 내림차순", tail == sorted(tail, reverse=True), str(tail[:6]))
+
+            page.locator('#sigunguChips .chip[data-value="이천시"]').click()
+            page.wait_for_timeout(250)
+            icheon = [j for j in gg_open if region_of(j)[1] == "이천시"]
+            check(f"경기 > 이천시 {len(icheon)}건", cards(page).count() == len(icheon),
+                  f"실제 {cards(page).count()}건")
+            shown = {page.locator("#jobList .job-hit").nth(k).get_attribute("data-id")
+                     for k in range(cards(page).count())}
+            check("이천시 목록 = 그 지역 공고만", shown == {j["id"] for j in icheon},
+                  f"기대 {len(icheon)}건")
+            sub_active = page.locator('#sigunguChips .chip[data-value="이천시"]').get_attribute("aria-pressed")
+            check("시·군·구 칩 선택 표시", sub_active == "true", str(sub_active))
+            page.screenshot(path="/workspace/downloads/nonghyup_jobs_sido_sigungu.png")
+
+            # 다른 필터와 겹쳐 쓰기: 채용구분
+            page.locator('#catChips .chip[data-value="일반계약직"]').click()
+            page.wait_for_timeout(250)
+            combo = [j for j in icheon if j.get("category") == "일반계약직"]
+            check(f"이천시 + 일반계약직 {len(combo)}건", cards(page).count() == len(combo),
+                  f"실제 {cards(page).count()}건")
+            page.locator('#catChips .chip[data-value="all"]').click()
+            page.wait_for_timeout(200)
+
+            # 다른 필터와 겹쳐 쓰기: 키워드 검색
+            page.fill("#q", "농협")
+            page.wait_for_timeout(420)
+            combo_q = [j for j in icheon if "농협" in hay(j)]
+            check(f"이천시 + 검색 '농협' {len(combo_q)}건", cards(page).count() == len(combo_q),
+                  f"실제 {cards(page).count()}건")
+            check("시·군·구 선택은 검색 후에도 유지",
+                  page.locator('#sigunguChips .chip[data-value="이천시"]').get_attribute("aria-pressed") == "true")
+            page.fill("#q", "")
+            page.wait_for_timeout(300)
+
+            # 시·도를 바꾸면 시·군·구 선택은 '전체'로
+            page.locator('#regionChips .chip[data-value="전남"]').click()
+            page.wait_for_timeout(250)
+            all_chip = page.locator('#sigunguChips .chip[data-value="all"]')
+            check("시·도 변경 시 시·군·구 '전체'로 초기화", all_chip.get_attribute("aria-pressed") == "true")
+            jn_open = [j for j in data["jobs"] if is_open(j) and region_of(j)[0] == "전남"]
+            check(f"전남 선택 시 목록 {len(jn_open)}건", cards(page).count() == len(jn_open),
+                  f"실제 {cards(page).count()}건")
+            check("전남 시·군·구 칩 새로 렬",
+                  page.locator('#sigunguChips .chip[data-value="광양시"]').count() == 1)
+
+            # '본부' 지역은 시·군·구 대신 부서로 나뉜다
+            page.locator('#regionChips .chip[data-value="본부"]').click()
+            page.wait_for_timeout(250)
+            check("'본부' 선택 시 표기 = 부서", page.inner_text("#sigunguLabel").strip() == "부서",
+                  page.inner_text("#sigunguLabel"))
+            hq_vals = page.locator("#sigunguChips .chip").evaluate_all("els => els.map(e => e.dataset.value)")
+            check("'본부' 아래 '본부 전체'·'다수 지역' 칩",
+                  "본부 전체" in hq_vals and "다수 지역" in hq_vals, str(hq_vals[:6]))
+            hq_open = [j for j in data["jobs"] if is_open(j) and region_of(j)[0] == "본부"]
+            check(f"'본부' 선택 시 목록 {len(hq_open)}건", cards(page).count() == len(hq_open),
+                  f"실제 {cards(page).count()}건")
+
+            # 시·도 '전체'로 돌아가면 줄이 다시 숨겨진다
+            page.locator('#regionChips .chip[data-value="all"]').click()
+            page.wait_for_timeout(250)
+            check("시·도 '전체' 선택 시 시·군·구 줄 숨김", page.locator("#sigunguRow").is_hidden())
+            check(f"필터 해제 후 전체 {open_n}건", cards(page).count() == open_n,
+                  f"실제 {cards(page).count()}건")
+
             print("[3] 상세 시트", flush=True)
             target = open_ids[0]
             page.locator(f'.job-hit[data-id="{target}"]').click()
@@ -191,11 +305,66 @@ def main():
             body_txt = page.inner_text("#sheetBody")
             check("본문에 접수/전형 정보", ("전형절차" in body_txt) or ("모집분야" in body_txt))
             check("문의처 표시", "문의" in body_txt or "문의처" in body_txt)
+
+            # ── 지원서 작성하기 ──────────────────────────────
+            print("[3b] 지원서 작성하기", flush=True)
+            apply_href = page.get_attribute("#sheetApply", "href") or ""
+            au = urllib.parse.urlparse(apply_href)
+            aq = urllib.parse.parse_qs(au.query)
+            check("지원서 링크 주소", au.netloc == "with.nonghyup.com" and au.path == "/encoSpt/encoSpt.do",
+                  apply_href[:90])
+            check("지원서 링크 공고번호", aq.get("jbnfSqno", [""])[0] == target, str(aq.get("jbnfSqno")))
+            check("지원서 링크 공고명", aq.get("jbnfTinm", [""])[0] == jobs[target]["title"],
+                  str(aq.get("jbnfTinm"))[:60])
+            check("지원서 링크 새 탭", page.get_attribute("#sheetApply", "target") == "_blank")
+            check("지원서 버튼 문구", "지원서 작성하기" in page.inner_text("#sheetApply"),
+                  page.inner_text("#sheetApply"))
+            check("진행중 공고는 비활성 아님", page.get_attribute("#sheetApply", "aria-disabled") is None)
+
+            try:
+                with page.expect_popup(timeout=25000) as pinfo:
+                    page.click("#sheetApply")
+                pop = pinfo.value
+                pop.wait_for_load_state("domcontentloaded", timeout=30000)
+                pop.wait_for_timeout(2500)
+                purl, ptext = pop.url, pop.inner_text("body")
+                pop.close()
+                check("직링크가 공식 온라인 입사지원 화면을 연다",
+                      "encoSpt" in purl and "온라인 입사지원" in ptext,
+                      purl[:110].replace("\n", " "))
+            except Exception as e:  # noqa: BLE001
+                skip("직링크 실제 열림 확인", f"바깥 사이트 응답 없음: {type(e).__name__}")
+
             page.screenshot(path="/workspace/downloads/nonghyup_jobs_detail.png")
             page.click("#sheetClose")
             page.wait_for_timeout(420)
             check("시트 닫힘", not page.locator("#sheet").is_visible())
             check("해시 제거", page.evaluate("location.hash") == "")
+
+            # 마감 공고는 '지원 마감'으로 비활성
+            page.locator(".switch").click()
+            page.wait_for_timeout(250)
+            closed_ids = [j["id"] for j in data["jobs"] if j.get("end") and j["end"] < today]
+            if closed_ids:
+                cid = closed_ids[0]
+                page.locator(f'.job-hit[data-id="{cid}"]').click()
+                page.wait_for_timeout(450)
+                check("마감 공고 지원 버튼 비활성",
+                      page.get_attribute("#sheetApply", "aria-disabled") == "true"
+                      and page.get_attribute("#sheetApply", "href") is None)
+                check("마감 공고 지원 버튼 문구",
+                      page.inner_text("#sheetApply").strip() == "지원 마감", page.inner_text("#sheetApply"))
+                check("마감 공고도 원문 링크는 유지",
+                      f"jbnfSqno={cid}" in (page.get_attribute("#sheetLink", "href") or ""))
+                page.click("#sheetApply", force=True)  # aria-disabled 는 Playwright 가 건너보므로 강제 클릭
+                page.wait_for_timeout(350)
+                check("마감 공고 클릭 시 안내",
+                      page.locator("#toast").is_visible() and "마감" in page.inner_text("#toast"),
+                      page.inner_text("#toast") if page.locator("#toast").is_visible() else "토스트 없음")
+                page.click("#sheetClose")
+                page.wait_for_timeout(400)
+            page.locator(".switch").click()
+            page.wait_for_timeout(250)
 
             dp = ctx.new_page()
             dp.goto(BASE + f"#job={target}", wait_until="networkidle")
@@ -209,6 +378,30 @@ def main():
             page.wait_for_timeout(500)
             page.screenshot(path="/workspace/downloads/nonghyup_jobs_preview.png", full_page=False)
             page.screenshot(path="/workspace/downloads/nonghyup_jobs_full.png", full_page=True)
+
+            print("[5] 로고 · 파비콘", flush=True)
+            logo = page.locator(".brand-logo")
+            check("헤더 로고 표시", logo.is_visible())
+            check("헤더 로고 파일 = assets/logo.png",
+                  page.evaluate("document.querySelector('.brand-logo').currentSrc").endswith("assets/logo.png"),
+                  page.evaluate("document.querySelector('.brand-logo').currentSrc"))
+            check("헤더 로고 로드(naturalWidth)",
+                  page.evaluate("document.querySelector('.brand-logo').naturalWidth") == 800,
+                  str(page.evaluate("document.querySelector('.brand-logo').naturalWidth")))
+            lb = logo.bounding_box() or {}
+            check("헤더 로고가 헤더 높이에 맞게 배치", 20 <= (lb.get("height") or 0) <= 34
+                  and (lb.get("width") or 0) < 200, f"{lb.get('width')}x{lb.get('height')}")
+            icons = page.evaluate(
+                "[...document.querySelectorAll(\"link[rel~='icon'], link[rel='apple-touch-icon']\")]"
+                ".map(l => l.getAttribute('href'))")
+            for need in ("favicon.ico", "favicon.gif", "favicon-32x32.png", "apple-touch-icon.png"):
+                check(f"<head> 파비콘 링크 {need}", need in icons, str(icons))
+            for path, ctype in (("favicon.ico", "image"), ("favicon.gif", "image/gif"),
+                                ("favicon-16x16.png", "image/png"), ("favicon-32x32.png", "image/png"),
+                                ("apple-touch-icon.png", "image/png"), ("icon-192.png", "image/png"),
+                                ("assets/logo.png", "image/png")):
+                st, ct, size = http_ok(path)
+                check(f"{path} 200 OK", st == 200 and size > 0 and ctype in ct, f"{st} {ct} {size}B")
 
             print("[4] 모바일", flush=True)
             m = browser.new_context(viewport={"width": 390, "height": 844},
@@ -226,12 +419,38 @@ def main():
             check("가로 스크롤 없음", overflow,
                   mp.evaluate("document.documentElement.scrollWidth + '/' + window.innerWidth"))
             mp.screenshot(path="/workspace/downloads/nonghyup_jobs_mobile.png")
+
+            # 모바일 시·도 > 시·군·구
+            check("모바일 시·도를 고르기 전 시·군·구 줄 숨김", mp.locator("#sigunguRow").is_hidden())
+            mp.locator('#regionChips .chip[data-value="전남"]').click()
+            mp.wait_for_timeout(300)
+            check("모바일 시·도 선택 시 시·군·구 줄 표시", mp.locator("#sigunguRow").is_visible())
+            mp.locator('#sigunguChips .chip[data-value="광양시"]').click()
+            mp.wait_for_timeout(300)
+            gwangyang = [j for j in data["jobs"] if is_open(j) and region_of(j) == ("전남", "광양시")]
+            check(f"모바일 전남 > 광양시 {len(gwangyang)}건",
+                  mp.locator("#jobList .job").count() == len(gwangyang),
+                  f"실제 {mp.locator('#jobList .job').count()}건")
+            m_shown = {mp.locator("#jobList .job-hit").nth(k).get_attribute("data-id")
+                       for k in range(mp.locator("#jobList .job").count())}
+            check("모바일 목록 = 광양시 공고만", m_shown == {j["id"] for j in gwangyang})
+            check("모바일 가로 스크롤 없음(시·군·구 줄 포함)",
+                  mp.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"),
+                  mp.evaluate("document.documentElement.scrollWidth + '/' + window.innerWidth"))
+            mp.screenshot(path="/workspace/downloads/nonghyup_jobs_sido_sigungu_mobile.png")
+            mp.locator('#regionChips .chip[data-value="all"]').click()
+            mp.wait_for_timeout(300)
+
             mp.locator(f'.job-hit[data-id="{target}"]').click()
             mp.wait_for_timeout(500)
             box = mp.locator("#sheet").bounding_box()
             check("모바일 바텀시트가 화면 아래에 붙음",
                   box and box["y"] + box["height"] > 800 and box["y"] > 40,
                   str(box))
+            ab = mp.locator("#sheetApply").bounding_box() or {}
+            check("모바일 지원서 버튼 화면 안에 표시",
+                  (ab.get("height") or 0) >= 40 and (ab.get("y") or 0) + (ab.get("height") or 0) <= 844,
+                  f"{ab.get('y')}+{ab.get('height')}")
             mp.screenshot(path="/workspace/downloads/nonghyup_jobs_mobile_detail.png")
             mp.locator("#sheetClose").click()
             mp.wait_for_timeout(400)

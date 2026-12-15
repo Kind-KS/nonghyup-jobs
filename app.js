@@ -14,7 +14,8 @@
     jobs: [],
     group: 'all',
     cat: 'all',
-    region: 'all',
+    region: 'all',       // 시·도 (또는 본부 · 전국)
+    sigungu: 'all',      // 선택한 시·도 안의 시·군·구(세부 지역)
     q: '',
     sort: 'deadline',
     incClosed: false,
@@ -53,6 +54,47 @@
     if (n === 0) return { n, label: '오늘마감', cls: 'today', left: '오늘 마감' };
     if (n <= 3) return { n, label: `D-${n}`, cls: 'soon', left: `${n}일 남음` };
     return { n, label: `D-${n}`, cls: 'far', left: `${n}일 남음` };
+  }
+
+  /* ── 지역 파싱: 시·도 > 시·군·구 ───────────────────────────
+     data 의 region 표기는 "전남 광양시" 처럼 시·도 + 세부 지역이거나,
+     "경기 전체"(도 전역) · "서울 서울본부"(도 본부) · "본부 자산운용부(손해)" · "다수 지역" 처럼
+     시·도 표기가 없는 값도 섞여 있다. 아래 규칙으로 (시·도, 세부 지역) 두 단계로 나눈다.
+       1) 앞머리에 오는 시·도 이름 → sido (없으면 '본부')
+       2) 남은 문자열이 비었거나 '전체' → '<시·도> 전체' (그 시·도 전역 공고)
+       3) 남은 문자열이 '<시·도>본부' → '본부' (시·도 본부 사무소) */
+  const SIDO_LIST = ['서울', '경기', '인천', '부산', '대구', '광주', '대전', '울산', '세종',
+    '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주', '전국'];
+  const SIDO_ORDER = ['서울', '경기', '인천', '부산', '대구', '광주', '대전', '울산', '세종',
+    '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주', '전국', '본부'];
+
+  function splitRegion(region) {
+    const raw = String(region || '').replace(/\s+/g, ' ').trim();
+    const flat = raw.replace(/\s+/g, '');
+    let sido = '';
+    for (const name of SIDO_LIST) {
+      if (flat.startsWith(name)) { sido = name; break; }
+    }
+    if (!sido) {
+      const rest = raw.replace(/^본부\s*/, '').trim();
+      return { sido: '본부', sub: !rest || rest === '전체' ? '본부 전체' : rest };
+    }
+    const rest = (raw.startsWith(sido) ? raw.slice(sido.length) : flat.slice(sido.length)).trim();
+    if (!rest || rest === '전체') return { sido, sub: `${sido} 전체` };
+    if (rest.replace(/\s+/g, '') === `${sido}본부`) return { sido, sub: '본부' };
+    return { sido, sub: rest };
+  }
+
+  /* 수집 데이터가 region_sido/region_sub 를 함께 주면 그대로 쓰고, 없으면 region 문자열에서 파싱한다. */
+  function regionOf(job) {
+    if (!job._sido) {
+      const p = job.region_sido
+        ? { sido: job.region_sido, sub: job.region_sub || `${job.region_sido} 전체` }
+        : splitRegion(job.region);
+      job._sido = p.sido;
+      job._sub = p.sub;
+    }
+    return job;
   }
 
   /* ── 문자열 ───────────────────────────────────────────── */
@@ -96,13 +138,16 @@
     return state.group === 'all' || job.group === state.group;
   }
 
-  function passFilters(job, { ignoreCat = false, ignoreRegion = false, ignoreQuery = false } = {}) {
+  function passFilters(job, { ignoreCat = false, ignoreRegion = false, ignoreSigungu = false, ignoreQuery = false } = {}) {
     if (!inGroup(job)) return false;
     const d = dayDiff(job.end);
     const closed = d !== null && d < 0;
     if (closed && !state.incClosed) return false;
     if (!ignoreCat && state.cat !== 'all' && job.category !== state.cat) return false;
-    if (!ignoreRegion && state.region !== 'all' && job.region_main !== state.region) return false;
+    if (!ignoreRegion) {
+      if (state.region !== 'all' && regionOf(job)._sido !== state.region) return false;
+      if (!ignoreSigungu && state.sigungu !== 'all' && regionOf(job)._sub !== state.sigungu) return false;
+    }
     if (!ignoreQuery && state.q) {
       const q = squash(state.q);
       if (q && !haystack(job).includes(q)) return false;
@@ -171,20 +216,48 @@
     catWrap.appendChild(chipEl('전체', 'cat', 'all', baseForCat.length));
     catOrder.forEach(([name, n]) => catWrap.appendChild(chipEl(name, 'cat', name, n)));
 
-    // 지역
+    // 지역(시·도)
     const baseForRegion = state.jobs.filter((j) => passFilters(j, { ignoreRegion: true, ignoreQuery: true }));
-    const regCount = countBy(baseForRegion, (j) => j.region_main);
-    const order = ['서울', '경기', '인천', '부산', '대구', '광주', '대전', '울산', '세종',
-      '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주', '전국', '본부'];
+    const regCount = countBy(baseForRegion, (j) => regionOf(j)._sido);
     const regionOrder = [...regCount.entries()].sort((a, b) => {
-      const ia = order.indexOf(a[0]);
-      const ib = order.indexOf(b[0]);
+      const ia = SIDO_ORDER.indexOf(a[0]);
+      const ib = SIDO_ORDER.indexOf(b[0]);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
     const regWrap = $('#regionChips');
     regWrap.innerHTML = '';
+    if (state.region !== 'all' && !regCount.has(state.region)) state.region = 'all';  // 조건 변경으로 사라진 선택 해제
     regWrap.appendChild(chipEl('전체', 'region', 'all', baseForRegion.length));
     regionOrder.forEach(([name, n]) => regWrap.appendChild(chipEl(name, 'region', name, n)));
+
+    renderSigunguChips();
+  }
+
+  /* 시·도를 고른 뒤에만 나타나는 시·군·구(세부 지역) 줄 */
+  function renderSigunguChips() {
+    const row = $('#sigunguRow');
+    const wrap = $('#sigunguChips');
+    wrap.innerHTML = '';
+    if (state.region === 'all') {
+      row.hidden = true;
+      return;
+    }
+    row.hidden = false;
+    $('#sigunguLabel').textContent = state.region === '본부' ? '부서'
+      : state.region === '전국' ? '지역' : '시·군·구';
+
+    const base = state.jobs.filter((j) => passFilters(j, { ignoreSigungu: true, ignoreQuery: true }));
+    const counts = countBy(base, (j) => regionOf(j)._sub);
+    const whole = `${state.region} 전체`;
+    if (state.sigungu !== 'all' && !counts.has(state.sigungu)) state.sigungu = 'all';  // 사라진 세부 지역 선택은 초기화
+    const entries = [...counts.entries()].sort((a, b) => {
+      const wa = a[0] === whole ? 0 : 1;
+      const wb = b[0] === whole ? 0 : 1;
+      if (wa !== wb) return wa - wb;
+      return (b[1] - a[1]) || a[0].localeCompare(b[0], 'ko');
+    });
+    wrap.appendChild(chipEl('전체', 'sigungu', 'all', base.length));
+    entries.forEach(([name, n]) => wrap.appendChild(chipEl(name, 'sigungu', name, n)));
   }
 
   function chipEl(label, kind, value, count) {
@@ -198,6 +271,7 @@
     b.innerHTML = `${esc(label)}<span class="n">${count}</span>`;
     b.addEventListener('click', () => {
       state[kind] = value;
+      if (kind === 'region') state.sigungu = 'all';  // 시·도를 바꾸면 시·군·구 선택은 초기화
       syncControls();
       renderChips();
       renderList();
@@ -260,6 +334,37 @@
     $$('.job-hit', wrap).forEach((btn) => {
       btn.addEventListener('click', () => openSheet(btn.dataset.id));
     });
+  }
+
+  /* ── 지원서 작성 ────────────────────────────────────────
+     공식 상세 화면의 '입사지원서 작성(수정)' 은 폼을 /encoSpt/encoSpt.do 로 POST 하지만
+     세션 쿠키가 없는 새 탭에서는 302 가 반복된다. 같은 화면을 쿼리스트링으로 열면
+     (jbnfSqno=공고번호, jbnfTinm=공고명) 로그인·본인확인 단계부터 바로 열리고 공고명도 보인다. */
+  const APPLY_URL = 'https://with.nonghyup.com/encoSpt/encoSpt.do';
+
+  function applyURL(job) {
+    const t = (job.title || job.title_clean || '').trim();
+    const q = new URLSearchParams({ jbnfSqno: String(job.id) });
+    if (t) q.set('jbnfTinm', t);
+    return `${APPLY_URL}?${q.toString()}`;
+  }
+
+  function syncApplyButton(job, d) {
+    const btn = $('#sheetApply');
+    const closed = d.n !== null && d.n < 0;
+    if (closed) {
+      btn.removeAttribute('href');
+      btn.setAttribute('role', 'button');
+      btn.setAttribute('aria-disabled', 'true');
+      btn.dataset.state = 'closed';
+      btn.innerHTML = '지원 마감';
+    } else {
+      btn.href = applyURL(job);
+      btn.removeAttribute('role');
+      btn.removeAttribute('aria-disabled');
+      delete btn.dataset.state;
+      btn.innerHTML = '지원서 작성하기 <span class="ext" aria-hidden="true">↗</span>';
+    }
   }
 
   /* ── 상세 ─────────────────────────────────────────────── */
@@ -430,6 +535,7 @@
     </p></section>`);
 
     $('#sheetBody').innerHTML = parts.join('');
+    syncApplyButton(job, d);
     const link = $('#sheetLink');
     link.href = job.url || 'https://with.nonghyup.com/jbnf/jbnfLst.do';
   }
@@ -473,7 +579,8 @@
   function syncControls() {
     $$('#groupSeg button').forEach((b) => b.setAttribute('aria-selected', b.dataset.group === state.group ? 'true' : 'false'));
     $$('#sortSeg button').forEach((b) => b.setAttribute('aria-selected', b.dataset.sort === state.sort ? 'true' : 'false'));
-    const active = state.group !== 'all' || state.cat !== 'all' || state.region !== 'all' || state.q || state.incClosed;
+    const active = state.group !== 'all' || state.cat !== 'all' || state.region !== 'all'
+      || state.sigungu !== 'all' || state.q || state.incClosed;
     $('#resetAll').hidden = !active;
     $('#topReset').hidden = !active;
     $('#qClear').hidden = !state.q;
@@ -528,7 +635,7 @@
     });
 
     const reset = () => {
-      state.group = 'all'; state.cat = 'all'; state.region = 'all'; state.q = '';
+      state.group = 'all'; state.cat = 'all'; state.region = 'all'; state.sigungu = 'all'; state.q = '';
       state.incClosed = false;
       $('#q').value = '';
       $('#incClosed').checked = false;
@@ -551,6 +658,13 @@
       if (e.key === '/' && document.activeElement !== $('#q')) {
         e.preventDefault();
         $('#q').focus();
+      }
+    });
+
+    $('#sheetApply').addEventListener('click', (e) => {
+      if (e.currentTarget.dataset.state === 'closed') {
+        e.preventDefault();
+        toast('이미 마감된 공고예요 · 원문에서 내용을 확인해 주세요');
       }
     });
 
