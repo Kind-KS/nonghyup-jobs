@@ -1,0 +1,735 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+범농협 채용공고 수집기 (with.nonghyup.com/jbnf/jbnfLst.do)
+
+- 목록: POST /jbnf/jbnfLst.do  (pageIndex, 10건/페이지)
+- 상세: GET  /jbnf/jbnfDtl.do?jbnfSqno=<번호>
+- 현재 진행 중인 공고 전량 + 최근 마감(기본 14일) 공고만 수집한다.
+- 이미 수집된 마감 공고의 상세는 data/jobs.json 에서 재사용한다.
+
+사용:
+    python3 scripts/scrape_nh_jobs.py                # 전체 증분 수집
+    python3 scripts/scrape_nh_jobs.py --max-details 12 --max-pages 3   # 파서 점검용
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import html as htmllib
+import http.cookiejar
+import json
+import os
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+from html.parser import HTMLParser
+
+BASE = "https://with.nonghyup.com"
+LIST_URL = BASE + "/jbnf/jbnfLst.do"
+DETAIL_URL = BASE + "/jbnf/jbnfDtl.do"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_PATH = os.path.join(ROOT, "data", "jobs.json")
+CACHE_PATH = os.path.join(ROOT, "data", ".detail_cache.json")
+LIST_CACHE_PATH = os.path.join(ROOT, "data", ".list_cache.json")
+KST = dt.timezone(dt.timedelta(hours=9))
+
+UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+
+# ── 법인 분류 ────────────────────────────────────────────────────────────────
+FINANCE_KEYS = ("중앙회", "금융지주", "농협은행", "농협생명", "농협손해보험",
+                "NH농협금융", "NH농협은행", "NH농협생명", "NH농협손해보험")
+
+
+def group_of(corp: str) -> str:
+    c = (corp or "").replace(" ", "")
+    if any(k in c for k in FINANCE_KEYS):
+        return "finance"
+    if c.endswith("농협") or c.endswith("축협"):
+        return "coop"
+    return "affiliate"
+
+
+REGIONS = ["서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종",
+           "경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주"]
+
+
+def clean_title(title: str, corp: str = "") -> str:
+    """공고명 앞의 [법인] 표기를 떼어 낸다. [긴급] 같은 접두어는 그대로 둔다."""
+    t = (title or "").strip()
+    c = (corp or "").replace(" ", "")
+    for _ in range(3):
+        m = re.match(r"^\[([^\]]{2,40})\]\s*", t)
+        if not m:
+            break
+        tag = m.group(1).replace(" ", "")
+        is_corp = ("농협" in tag or "축협" in tag or tag.startswith("NH")
+                   or (c and tag in c))
+        if not is_corp:
+            break
+        rest = t[m.end():].strip()
+        if not rest:
+            break
+        t = rest
+    return t or (title or "").strip()
+
+
+def region_main(region: str) -> str:
+    r = (region or "").replace(" ", "")
+    for name in REGIONS:
+        if r.startswith(name):
+            return name
+    if r.startswith("전국"):
+        return "전국"
+    return "본부"
+
+
+# ── HTML 도우미 ──────────────────────────────────────────────────────────────
+class TableParser(HTMLParser):
+    """rowspan/colspan 을 반영해 표를 2차원 배열로 만든다."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables: list[dict] = []
+        self._cur: dict | None = None
+        self._row: list | None = None
+        self._cell: dict | None = None
+        self._depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "table":
+            if self._cur is None:
+                self._cur = {"attrs": a, "rows": []}
+                self._depth = 1
+            else:
+                self._depth += 1
+        elif self._cur is not None:
+            if tag == "tr":
+                self._row = []
+                self._cur["rows"].append(self._row)
+            elif tag in ("td", "th") and self._row is not None:
+                self._cell = {"text": "", "header": tag == "th",
+                              "rowspan": int(a.get("rowspan") or 1),
+                              "colspan": int(a.get("colspan") or 1),
+                              "attrs": a}
+                self._row.append(self._cell)
+            elif tag == "br" and self._cell is not None:
+                self._cell["text"] += "\n"
+
+    def handle_endtag(self, tag):
+        if tag == "table" and self._cur is not None:
+            self._depth -= 1
+            if self._depth <= 0:
+                self.tables.append(self._cur)
+                self._cur = None
+        elif tag in ("td", "th"):
+            self._cell = None
+
+    def handle_data(self, data):
+        if self._cell is not None:
+            self._cell["text"] += data
+
+
+def tables_in(html: str) -> list[dict]:
+    p = TableParser()
+    p.feed(html)
+    out = []
+    empty = {"text": "", "header": False}
+    for t in p.tables:
+        grid: list[list[dict]] = []
+        carry: dict[int, list] = {}  # col -> [남은 행 수, cell]
+        for row in t["rows"]:
+            cols: list[dict] = []
+            queue = list(row)
+            ci = 0
+            while queue or carry:
+                if ci in carry:
+                    left, cell = carry[ci]
+                    cols.append(cell)
+                    if left - 1 > 0:
+                        carry[ci] = [left - 1, cell]
+                    else:
+                        del carry[ci]
+                    ci += 1
+                    continue
+                if not queue:
+                    if any(k >= ci for k in carry):
+                        cols.append(empty)
+                        ci += 1
+                        continue
+                    break
+                cell = queue.pop(0)
+                for _ in range(cell["colspan"]):
+                    cols.append(cell)
+                    if cell["rowspan"] > 1:
+                        carry[ci] = [cell["rowspan"] - 1, cell]
+                    ci += 1
+            grid.append(cols)
+        out.append({"attrs": t["attrs"], "grid": grid})
+    return out
+
+
+def clean_text(s: str) -> str:
+    if s is None:
+        return ""
+    s = s.replace("\r\n", "\n").replace("\r", "\n")
+    s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
+    s = re.sub(r"</p>", "\n", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = htmllib.unescape(s)
+    s = s.replace("\xa0", " ")
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in s.split("\n")]
+    out: list[str] = []
+    for ln in lines:
+        if not ln and (not out or not out[-1]):
+            continue
+        out.append(ln)
+    return "\n".join(out).strip()
+
+
+def textarea(name: str, html: str) -> str:
+    m = re.search(r'<textarea[^>]*name="%s"[^>]*>(.*?)</textarea>' % re.escape(name), html, re.S)
+    return clean_text(m.group(1)) if m else ""
+
+
+def textareas(name: str, html: str) -> list[str]:
+    out = []
+    for m in re.finditer(r'<textarea[^>]*name="%s"[^>]*>(.*?)</textarea>' % re.escape(name), html, re.S):
+        v = clean_text(m.group(1))
+        if v:
+            out.append(v)
+    return out
+
+
+# ── 세션 ────────────────────────────────────────────────────────────────────
+class Session:
+    def __init__(self):
+        cj = http.cookiejar.CookieJar()
+        self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+        self.op.addheaders = [("User-Agent", UA), ("Accept-Language", "ko-KR,ko;q=0.9")]
+
+    def post_list(self, page: int) -> str:
+        data = urllib.parse.urlencode({"pageIndex": str(page)}).encode()
+        req = urllib.request.Request(LIST_URL, data=data,
+                                     headers={"Referer": LIST_URL})
+        return self._read(req)
+
+    def get_detail(self, seq: str) -> str:
+        url = DETAIL_URL + "?jbnfSqno=" + urllib.parse.quote(str(seq))
+        req = urllib.request.Request(url, headers={"Referer": LIST_URL})
+        return self._read(req)
+
+    def _read(self, req, tries: int = 3) -> str:
+        last = None
+        for i in range(tries):
+            try:
+                with self.op.open(req, timeout=40) as r:
+                    raw = r.read()
+                return raw.decode("utf-8", "replace")
+            except Exception as e:  # noqa: BLE001
+                last = e
+                time.sleep(1.0 + i)
+        raise RuntimeError(f"request failed: {req.full_url} ({last})")
+
+
+# ── 목록 파싱 ────────────────────────────────────────────────────────────────
+ROW_RE = re.compile(r"<tr>(.*?)</tr>", re.S)
+SEQ_RE = re.compile(r"fn_jbnfDtl\('(\d+)'\)\">(.*?)</a>", re.S)
+DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})")
+
+
+def parse_list(html: str) -> list[dict]:
+    try:
+        tbody = html.split("<tbody>")[1].split("</tbody>")[0]
+    except IndexError:
+        return []
+    rows = []
+    for tr in ROW_RE.findall(tbody):
+        m = SEQ_RE.search(tr)
+        if not m:
+            continue
+        seq, title_html = m.group(1), m.group(2)
+        tds = re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)
+        cat = ""
+        cm = re.search(r'<i class="icon_txt[^"]*"([^>]*)>(.*?)</i>', tr, re.S)
+        cat_desc = ""
+        if cm:
+            cat = clean_text(cm.group(2))
+            d = re.search(r'title="([^"]*)"', cm.group(1))
+            cat_desc = htmllib.unescape(d.group(1)) if d else ""
+        period = ""
+        dm = DATE_RE.search(clean_text(tds[-1]) if tds else "")
+        if dm:
+            period = f"{dm.group(1)} ~ {dm.group(2)}"
+        start = dm.group(1) if dm else ""
+        end = dm.group(2) if dm else ""
+        region = clean_text(tds[3]) if len(tds) > 3 else ""
+        office = clean_text(tds[4]) if len(tds) > 4 else ""
+        corp = clean_text(tds[2]) if len(tds) > 2 else ""
+        rows.append({
+            "id": seq,
+            "title": clean_text(title_html),
+            "corp": corp,
+            "category": cat,
+            "category_desc": cat_desc,
+            "region": region,
+            "office": office,
+            "start": start,
+            "end": end,
+            "period": period,
+        })
+    return rows
+
+
+def total_pages(html: str) -> int:
+    m = re.search(r"fn_egov_link_page\((\d+)\); return false;\"><span>마지막 페이지로", html)
+    if m:
+        return int(m.group(1))
+    return 0
+
+
+# ── 상세 파싱 ────────────────────────────────────────────────────────────────
+def split_sections(html: str) -> dict[str, str]:
+    """<h3 class="tit_h2 ...">제목</h3> 기준으로 상세 본문을 잘라 둔다."""
+    marks = [(m.start(), clean_text(m.group(1)))
+             for m in re.finditer(r'<h3 class="tit_h2[^"]*">\s*(?:<[^>]+>\s*)*([^<]*?)\s*<', html)]
+    out = {}
+    for i, (pos, name) in enumerate(marks):
+        end = marks[i + 1][0] if i + 1 < len(marks) else len(html)
+        out[name] = html[pos:end]
+    return out
+
+
+def first_table(html: str) -> list[list[str]]:
+    ts = tables_in(html)
+    if not ts:
+        return []
+    grid = ts[0]["grid"]
+    return [[clean_text(c["text"]) for c in row] for row in grid]
+
+
+FIELD_KEYS = (
+    ("지역", "region"), ("채용구분", "category"), ("채용분야", "field"),
+    ("직무", "field"), ("사무소명", "office"), ("채용인원", "headcount"),
+    ("모집인원", "headcount"), ("자격요건", "qual"), ("근무지", "workplace"),
+    ("고용형태", "employ"), ("경력", "career"),
+)
+
+
+def field_key(header: str) -> str:
+    h = (header or "").replace(" ", "")
+    for k, v in FIELD_KEYS:
+        if k in h:
+            return v
+    return ""
+
+
+
+def parse_detail(html: str, row: dict) -> dict:
+    secs = split_sections(html)
+
+    corp = ""
+    m = re.search(r'id="amnCoNoTxt"[^>]*value="([^"]*)"', html)
+    if m:
+        corp = htmllib.unescape(m.group(1)).strip()
+    if not corp:
+        corp = row.get("corp", "")
+
+    title = row.get("title", "")
+    tm = re.search(r'<h3 class="tit_h2 view_tit[^"]*">\s*<span>(.*?)</span>', html, re.S)
+    if tm:
+        t = clean_text(tm.group(1))
+        if t:
+            title = t
+    # 사이트 제목은 "[법인] 공고명" 형태가 많다 → 앞머리 법인 표기는 떼어 둔다
+    title_wo = re.sub(r"^\[[^\]]{2,30}\]\s*", "", title).strip() or title
+
+    # 모집분야 표
+    fields: list[dict] = []
+    af = secs.get("모집분야", "")
+    if af:
+        grid = first_table(af)
+        if grid:
+            head = grid[0]
+            keys = [field_key(h) or f"col{i}" for i, h in enumerate(head)]
+            for r in grid[1:]:
+                if not r or not any(x for x in r):
+                    continue
+                item = {}
+                for i, k in enumerate(keys):
+                    item[k] = r[i] if i < len(r) else ""
+                item["_cols"] = [[head[i] if i < len(head) else "", r[i] if i < len(r) else ""]
+                                 for i in range(len(r))]
+                if item.get("region") or item.get("field") or item.get("office"):
+                    fields.append(item)
+
+    # 지원자격 및 우대사항
+    qualify: list[dict] = []
+    aq = secs.get("지원자격 및 우대사항", "") or secs.get("지원자격", "")
+    if aq:
+        grid = first_table(aq)
+        if grid:
+            head = grid[0]
+            for r in grid[1:]:
+                if not r or not any(r):
+                    continue
+                if len(r) >= 2:
+                    qualify.append({"label": r[0], "text": r[1]})
+                elif r[0]:
+                    qualify.append({"label": head[0] if head else "", "text": r[0]})
+    for extra in textareas("prmSjtCntn", html) + textareas("etcQlfSjtCntn", html):
+        if not any(extra == q["text"] for q in qualify):
+            qualify.append({"label": "지원자격", "text": extra})
+
+    # 접수기간 · 접수방법
+    def kv(section: str, label: str) -> str:
+        for m2 in re.finditer(r"<strong>\s*%s\s*:?\s*</strong>\s*:?\s*(.*?)(?=<strong>|</li>|$)" % re.escape(label),
+                              section, re.S):
+            v = clean_text(m2.group(1))
+            if v:
+                return v
+        return ""
+
+    acc = secs.get("접수기간 및 접수방법", "")
+    period_text = kv(acc, "접수기간")
+    apply_method = kv(acc, "접수방법")
+
+    # 전형절차
+    proc_sec = secs.get("전형절차 및 합격자 발표", "")
+    process: list[dict] = []
+    flow = re.search(r'<ol class="recruit_flow">(.*?)</ol>', proc_sec, re.S)
+    if flow:
+        for li in re.findall(r"<li>(.*?)</li>", flow.group(1), re.S):
+            st = re.search(r"<strong>(.*?)</strong>", li, re.S)
+            desc = re.search(r"</strong>\s*<div>(.*?)</div>", li, re.S)
+            if st:
+                process.append({
+                    "step": clean_text(st.group(1)),
+                    "desc": clean_text(desc.group(1)) if desc else "",
+                })
+    doc_result = kv(proc_sec, "서류합격자발표일")
+    announce = kv(proc_sec, "발표방법")
+
+    # 날짜 보정
+    start = row.get("start", "") or ""
+    end = row.get("end", "") or ""
+    if period_text:
+        dates = re.findall(r"(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일", period_text)
+        dates = ["%s-%02d-%02d" % (y, int(mo), int(d)) for y, mo, d in dates]
+        if len(dates) >= 2:
+            start = start or dates[0]
+            end = end or dates[1]
+        elif len(dates) == 1:
+            end = end or dates[0]
+    doc_result_date = ""
+    dm = re.search(r"(\d{4})-(\d{2})-(\d{2})", doc_result)
+    if dm:
+        doc_result_date = dm.group(0)
+    else:
+        dm = re.search(r"(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일", doc_result)
+        if dm:
+            doc_result_date = "%s-%02d-%02d" % (dm.group(1), int(dm.group(2)), int(dm.group(3)))
+
+    job = {
+        "id": row["id"],
+        "seq": int(row["id"]),
+        "title": title,
+        "title_clean": title_wo,
+        "corp": corp,
+        "group": group_of(corp),
+        "category": row.get("category", ""),
+        "category_desc": row.get("category_desc", ""),
+        "region": row.get("region", ""),
+        "region_main": region_main(row.get("region", "")),
+        "office": row.get("office", ""),
+        "start": start,
+        "end": end,
+        "period": row.get("period", "") or (f"{start} ~ {end}" if start and end else ""),
+        "period_text": period_text,
+        "apply_method": apply_method,
+        "fields": fields,
+        "note": textarea("refCntn", html),
+        "qualify": qualify,
+        "process": process,
+        "doc_result": doc_result,
+        "doc_result_date": doc_result_date,
+        "announce": announce,
+        "etc": textarea("etcBrkct", html),
+        "documents": textarea("smtDcmCntn", html),
+        "contact": textarea("qstGdcCntn", html),
+        "extra": textarea("sptMdfSjtCntn", html),
+        "url": f"{DETAIL_URL}?jbnfSqno={row['id']}",
+        "fetched_at": dt.datetime.now(KST).isoformat(timespec="seconds"),
+        "detail_ok": True,
+    }
+    return job
+
+
+# ── 수집 흐름 ────────────────────────────────────────────────────────────────
+def load_existing() -> dict[str, dict]:
+    try:
+        with open(DATA_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        return {j["id"]: j for j in data.get("jobs", []) if j.get("id")}
+    except FileNotFoundError:
+        return {}
+    except json.JSONDecodeError:
+        return {}
+
+
+def load_cache() -> dict[str, dict]:
+    try:
+        with open(CACHE_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def save_cache(cache: dict[str, dict]) -> None:
+    os.makedirs(os.path.dirname(CACHE_PATH), exist_ok=True)
+    tmp = CACHE_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cache, f, ensure_ascii=False)
+    os.replace(tmp, CACHE_PATH)
+
+
+def scan_listing(ses: Session, today: dt.date, cutoff: dt.date,
+                 max_pages: int | None, verbose: bool) -> tuple[list[dict], int]:
+    rows: list[dict] = []
+    seen: set[str] = set()
+    page = 1
+    pages_total = 0
+    stale_pages = 0
+    while True:
+        html = ses.post_list(page)
+        if page == 1:
+            pages_total = total_pages(html)
+        got = parse_list(html)
+        if not got:
+            break
+        fresh = 0
+        all_old = True
+        for r in got:
+            if r["id"] in seen:
+                continue
+            seen.add(r["id"])
+            rows.append(r)
+            fresh += 1
+            end = r.get("end") or ""
+            if not end:
+                all_old = False
+                continue
+            try:
+                end_d = dt.date.fromisoformat(end)
+            except ValueError:
+                all_old = False
+                continue
+            if end_d >= cutoff:
+                all_old = False
+        if verbose:
+            print(f"  page {page:>3}/{pages_total}  +{fresh}건  (누적 {len(rows)})", flush=True)
+        stale_pages = stale_pages + 1 if all_old else 0
+        # 목록이 최신 등록순이므로, 마감이 오래된 페이지만 3장 연속이면 조기 종료
+        if stale_pages >= 3:
+            if verbose:
+                print(f"  → 마감 지난 구간 3페이지 연속, 조기 종료(p{page})", flush=True)
+            break
+        if pages_total and page >= pages_total:
+            break
+        if max_pages and page >= max_pages:
+            break
+        page += 1
+        time.sleep(0.12)
+    return rows, pages_total
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--today", default=None, help="기준일 YYYY-MM-DD (기본: 한국 시간 오늘)")
+    ap.add_argument("--days", type=int, default=14, help="최근 마감 공고 포함 일수")
+    ap.add_argument("--max-pages", type=int, default=0)
+    ap.add_argument("--max-details", type=int, default=0, help="상세 수집 최대 건수(점검용)")
+    ap.add_argument("--no-reuse", action="store_true")
+    ap.add_argument("--refetch-ids", default="", help="강제로 다시 받을 공고번호(콤마 구분 파일 경로)")
+    ap.add_argument("--refresh-list", action="store_true", help="같은 날 목록 재사용 건너뛰기")
+    ap.add_argument("--quiet", action="store_true")
+    args = ap.parse_args()
+    verbose = not args.quiet
+
+    today = dt.date.fromisoformat(args.today) if args.today else dt.datetime.now(KST).date()
+    cutoff = today - dt.timedelta(days=args.days)
+
+    ses = Session()
+    ses.post_list(1)  # 세션 쿠키 확보
+
+    if verbose:
+        print(f"[1/3] 목록 수집 (기준일 {today}, 최근 마감 {args.days}일 포함)", flush=True)
+    rows: list[dict] = []
+    pages_total = 0
+    cached_list = None
+    if not args.refresh_list and not args.max_pages:
+        try:
+            with open(LIST_CACHE_PATH, encoding="utf-8") as f:
+                cached_list = json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError):
+            cached_list = None
+    if cached_list and cached_list.get("date") == today.isoformat():
+        rows = cached_list.get("rows", [])
+        pages_total = cached_list.get("pages_total", 0)
+        if verbose:
+            print(f"  같은 날 목록 재사용: {len(rows)}건 (--refresh-list 로 갱신)", flush=True)
+    else:
+        rows, pages_total = scan_listing(ses, today, cutoff, args.max_pages or None, verbose)
+        try:
+            with open(LIST_CACHE_PATH + ".tmp", "w", encoding="utf-8") as f:
+                json.dump({"date": today.isoformat(), "pages_total": pages_total,
+                           "rows": rows}, f, ensure_ascii=False)
+            os.replace(LIST_CACHE_PATH + ".tmp", LIST_CACHE_PATH)
+        except OSError:
+            pass
+
+    def in_scope(r: dict) -> bool:
+        end = r.get("end") or ""
+        if not end:
+            return True
+        try:
+            return dt.date.fromisoformat(end) >= cutoff
+        except ValueError:
+            return True
+
+    targets = [r for r in rows if in_scope(r)]
+    existing = {} if args.no_reuse else load_existing()
+    cache = {} if args.no_reuse else load_cache()
+    today_s = today.isoformat()
+    force: set[str] = set()
+    if args.refetch_ids:
+        p = args.refetch_ids
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f:
+                force = {x.strip() for x in re.split(r"[,\s]+", f.read()) if x.strip()}
+        else:
+            force = {x.strip() for x in p.split(",") if x.strip()}
+
+    if verbose:
+        print(f"[2/3] 상세 수집 대상 {len(targets)}건 (목록 {len(rows)}건 중)", flush=True)
+
+    jobs: list[dict] = []
+    fetched = reused = failed = 0
+    for i, r in enumerate(targets, 1):
+        old = existing.get(r["id"])
+        force_this = r["id"] in force
+        use_old = False
+        if old and old.get("detail_ok") and not force_this:
+            old_end = old.get("end") or ""
+            is_closed = bool(old_end) and old_end < today_s
+            same_period = (old_end == (r.get("end") or ""))
+            if is_closed and same_period:
+                use_old = True
+        if use_old:
+            job = dict(old)
+            # 목록에서 온 최신 값 반영
+            for k in ("title", "corp", "category", "region", "office", "period"):
+                if r.get(k):
+                    job[k] = r[k]
+            job["group"] = group_of(job.get("corp", ""))
+            jobs.append(job)
+            reused += 1
+            continue
+        # 오늘 이미 받아 둔 상세는 그대로 쓴다(중단·재실행 대비)
+        cached = cache.get(r["id"])
+        if (cached and cached.get("detail_ok") and not force_this
+                and (cached.get("fetched_at") or "")[:10] == today_s
+                and (cached.get("end") or "") == (r.get("end") or "")):
+            job = dict(cached)
+            for k in ("title", "corp", "category", "region", "office", "period"):
+                if r.get(k):
+                    job[k] = r[k]
+            job["group"] = group_of(job.get("corp", ""))
+            jobs.append(job)
+            reused += 1
+            continue
+        if args.max_details and fetched >= args.max_details:
+            if old:
+                jobs.append(old)
+            continue
+        try:
+            html = ses.get_detail(r["id"])
+            job = parse_detail(html, r)
+            if not (job["corp"] and job["title"]):
+                raise ValueError("법인/공고명 파싱 실패")
+            jobs.append(job)
+            cache[job["id"]] = job
+            fetched += 1
+            if fetched % 10 == 0:
+                save_cache(cache)
+        except Exception as e:  # noqa: BLE001
+            failed += 1
+            print(f"  ! {r['id']} {r.get('title','')[:30]} — {e}", file=sys.stderr, flush=True)
+            fallback = dict(old) if old else dict(r)
+            fallback.update({
+                "id": r["id"], "seq": int(r["id"]),
+                "corp": r.get("corp", ""), "group": group_of(r.get("corp", "")),
+                "region_main": region_main(r.get("region", "")),
+                "url": f"{DETAIL_URL}?jbnfSqno={r['id']}",
+                "detail_ok": bool(old and old.get("detail_ok")),
+            })
+            fallback.setdefault("fields", [])
+            fallback.setdefault("qualify", [])
+            fallback.setdefault("process", [])
+            jobs.append(fallback)
+        if verbose and i % 25 == 0:
+            print(f"  … {i}/{len(targets)} (신규 {fetched}·재사용 {reused}·실패 {failed})", flush=True)
+        time.sleep(0.12)
+
+    # 정렬: 등록번호 내림차순(최신 등록 먼저)
+    jobs.sort(key=lambda j: int(j.get("id", 0)), reverse=True)
+    for j in jobs:
+        j["title_clean"] = clean_title(j.get("title", ""), j.get("corp", ""))
+    save_cache(cache)
+
+    open_cnt = sum(1 for j in jobs if (j.get("end") or "") >= today.isoformat())
+    today_cnt = sum(1 for j in jobs if (j.get("end") or "") == today.isoformat())
+    closed_cnt = len(jobs) - open_cnt
+    cats: dict[str, int] = {}
+    for j in jobs:
+        cats[j.get("category") or "기타"] = cats.get(j.get("category") or "기타", 0) + 1
+
+    payload = {
+        "source": LIST_URL,
+        "site": "범농협 채용시스템",
+        "generated_at": dt.datetime.now(KST).isoformat(timespec="seconds"),
+        "today": today.isoformat(),
+        "cutoff": cutoff.isoformat(),
+        "pages_total": pages_total,
+        "stats": {
+            "listed": len(rows),
+            "jobs": len(jobs),
+            "open": open_cnt,
+            "closing_today": today_cnt,
+            "closed": closed_cnt,
+            "fetched": fetched,
+            "reused": reused,
+            "failed": failed,
+            "categories": dict(sorted(cats.items(), key=lambda kv: -kv[1])),
+        },
+        "jobs": jobs,
+    }
+    os.makedirs(os.path.dirname(DATA_PATH), exist_ok=True)
+    tmp = DATA_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, DATA_PATH)
+
+    if verbose:
+        print(f"[3/3] 저장 완료 → {DATA_PATH}", flush=True)
+        print(f"  공고 {len(jobs)}건 · 진행중 {open_cnt} · 오늘마감 {today_cnt} · 마감 {closed_cnt}")
+        print(f"  신규 상세 {fetched} · 재사용 {reused} · 실패 {failed} · 전체 페이지 {pages_total}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

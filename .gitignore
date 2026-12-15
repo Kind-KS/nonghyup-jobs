@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+data/.detail_cache.json
+data/.list_cache.json
+data/*.tmp
+.DS_Store
+tests/shots/
+node_modules/
+.vercel

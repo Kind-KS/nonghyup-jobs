@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>범농협 채용공고 — 한눈에 보기</title>
+<meta name="description" content="농협중앙회·NH농협금융·경제지주·계열사·농·축협 채용공고를 마감임박순으로 한 번에 확인하는 비공식 오픈소스 뷰어입니다. 원문과 지원은 범농협 채용시스템에서 진행됩니다." />
+<meta name="application-name" content="범농협 채용공고" />
+<meta name="theme-color" content="#ffffff" />
+<meta property="og:title" content="범농협 채용공고 — 한눈에 보기" />
+<meta property="og:description" content="농협중앙회·NH농협금융·경제지주·계열사·농·축협 채용공고를 진행중·마감임박순으로 모아 보는 비공식 오픈소스 뷰어." />
+<meta property="og:type" content="website" />
+<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a class="brand" href="./" aria-label="범농협 채용공고 처음으로">
+      <img class="mark" src="icon-192.png" alt="" width="28" height="28" />
+      <span class="brand-txt">범농협 채용공고</span>
+      <span class="brand-tag">JOBS</span>
+    </a>
+    <div class="topbar-tools">
+      <label class="search" for="q">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+        <input id="q" type="search" placeholder="공고명·법인·사무소·직무 검색" autocomplete="off" aria-label="공고 검색" />
+        <button class="search-clear" id="qClear" type="button" aria-label="검색어 지우기" hidden>×</button>
+      </label>
+      <button class="icon-btn" id="topReset" type="button" hidden>초기화</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <div class="hero-copy">
+      <h1>범농협 채용공고 한눈에</h1>
+      <p class="hero-sub">
+        농협중앙회 · NH농협금융지주 · NH농협은행 · NH농협생명 · NH농협손해보험 · 경제지주·계열사 · 농·축협 공고를
+        <b>진행중인 것만</b> 마감임박순으로 모았습니다.
+      </p>
+      <p class="hero-stamp"><span class="dot"></span><span id="stampText">공고를 불러오는 중…</span></p>
+    </div>
+    <div class="stats" id="stats" aria-label="요약">
+      <div class="stat"><span class="sk">진행중</span><strong class="sv" id="statOpen">–</strong></div>
+      <div class="stat"><span class="sk">오늘 마감</span><strong class="sv hot" id="statToday">–</strong></div>
+      <div class="stat"><span class="sk">D-3 이내</span><strong class="sv soon" id="statD3">–</strong></div>
+      <div class="stat"><span class="sk">수집 공고</span><strong class="sv" id="statAll">–</strong></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="필터">
+    <div class="seg seg-lg" id="groupSeg" role="tablist" aria-label="법인 구분">
+      <button type="button" role="tab" data-group="all" aria-selected="true">전체</button>
+      <button type="button" role="tab" data-group="finance" aria-selected="false">중앙회·금융</button>
+      <button type="button" role="tab" data-group="affiliate" aria-selected="false">경제·유통·계열사</button>
+      <button type="button" role="tab" data-group="coop" aria-selected="false">농·축협</button>
+    </div>
+
+    <div class="filter-row">
+      <span class="filter-label">채용구분</span>
+      <div class="chips" id="catChips" role="group" aria-label="채용구분"></div>
+    </div>
+
+    <div class="filter-row">
+      <span class="filter-label">지역</span>
+      <div class="chips" id="regionChips" role="group" aria-label="지역"></div>
+    </div>
+
+    <div class="filter-foot">
+      <label class="switch">
+        <input type="checkbox" id="incClosed" />
+        <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        <span class="switch-label">마감 공고 포함</span>
+      </label>
+      <button class="text-btn" id="resetAll" type="button" hidden>필터 초기화</button>
+    </div>
+  </section>
+
+  <div class="listhead">
+    <div class="lh-count"><strong id="listCount">0</strong><span id="listCountUnit">건</span></div>
+    <div class="seg seg-sm" id="sortSeg" role="tablist" aria-label="정렬">
+      <button type="button" role="tab" data-sort="deadline" aria-selected="true">마감임박순</button>
+      <button type="button" role="tab" data-sort="latest" aria-selected="false">최신순</button>
+    </div>
+  </div>
+
+  <ul class="jobs" id="jobList"></ul>
+
+  <div class="state" id="empty" hidden>
+    <div class="state-ico">🔍</div>
+    <p class="state-title">조건에 맞는 공고가 없어요</p>
+    <p class="state-sub">검색어나 필터를 바꾸거나, ‘마감 공고 포함’을 켜 보세요.</p>
+    <button class="btn ghost" id="emptyReset" type="button">필터 초기화</button>
+  </div>
+
+  <div class="state" id="loadError" hidden>
+    <div class="state-ico">⚠️</div>
+    <p class="state-title">공고 데이터를 불러오지 못했어요</p>
+    <p class="state-sub" id="loadErrorSub">잠시 뒤 새로고침해 주세요.</p>
+    <button class="btn ghost" id="retryBtn" type="button">다시 시도</button>
+  </div>
+
+  <footer class="foot">
+    <div class="foot-card">
+      <div class="foot-badge">비공식 · 오픈소스</div>
+      <p class="foot-strong">
+        이 사이트는 <b>NH농협 및 범농협 채용시스템과 아무런 관련이 없는</b>, 공개된 채용공고를 정리해 보여 주는
+        개인용 <b>비공식 오픈소스 프로젝트</b>입니다.
+      </p>
+      <p>
+        공고의 원문 확인과 입사지원 접수는 모두 공식 <b>범농협 채용시스템</b>에서만 진행됩니다.
+        이 사이트는 지원서를 받지 않으며, 어떠한 대리 접수·수정도 하지 않습니다.
+      </p>
+      <p class="foot-links">
+        <a href="https://with.nonghyup.com/jbnf/jbnfLst.do" target="_blank" rel="noopener">공식 범농협 채용시스템 바로가기 ↗</a>
+        <span>·</span>
+        <span id="footStamp">—</span>
+      </p>
+      <p class="foot-fine">
+        공고 정보는 공식 사이트에서 자동으로 수집하며, 사이트 사정에 따라 지연되거나 누락될 수 있습니다.
+        지원 전 반드시 공식 원문의 접수기간·자격요건을 확인하세요.
+      </p>
+    </div>
+  </footer>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheet-grab" id="sheetGrab" aria-hidden="true"><span></span></div>
+  <header class="sheet-head">
+    <div class="sheet-head-top" id="sheetBadges"></div>
+    <h2 id="sheetTitle">공고</h2>
+    <div class="sheet-head-meta" id="sheetMeta"></div>
+    <button class="sheet-close" id="sheetClose" type="button" aria-label="닫기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <div class="sheet-body" id="sheetBody"></div>
+  <div class="sheet-foot">
+    <a class="btn primary" id="sheetLink" href="#" target="_blank" rel="noopener">채용시스템에서 원문 보기 ↗</a>
+    <button class="btn ghost" id="sheetCopy" type="button">공고 링크 복사</button>
+  </div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
