@@ -251,6 +251,22 @@ def main():
             page.locator('#catChips .chip[data-value="all"]').click()
             page.wait_for_timeout(200)
 
+            # 법인 세그먼트 · 마감 포함도 같은 필터로 겹쳐 쓴다
+            page.get_by_role("tab", name="농·축협").click()
+            page.wait_for_timeout(250)
+            coop_ic = [j for j in icheon if j.get("group") == "coop"]
+            check(f"이천시 + 농·축협 세그먼트 {len(coop_ic)}건", cards(page).count() == len(coop_ic),
+                  f"실제 {cards(page).count()}건")
+            page.get_by_role("tab", name="전체").click()
+            page.wait_for_timeout(200)
+            page.locator(".switch").click()
+            page.wait_for_timeout(250)
+            inc_ic = [j for j in data["jobs"] if region_of(j) == ("경기", "이천시")]
+            check(f"이천시 + 마감 포함 {len(inc_ic)}건", cards(page).count() == len(inc_ic),
+                  f"실제 {cards(page).count()}건")
+            page.locator(".switch").click()
+            page.wait_for_timeout(250)
+
             # 다른 필터와 겹쳐 쓰기: 키워드 검색
             page.fill("#q", "농협")
             page.wait_for_timeout(420)
