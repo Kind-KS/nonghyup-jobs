@@ -612,10 +612,11 @@ body.view-stats .topbar-tools { display: none; }
 .card-head h2 { margin: 0; font-size: 15.5px; font-weight: 800; letter-spacing: -.025em; }
 .card-sub { font-size: 12px; font-weight: 600; color: var(--muted-2); }
 
-.chart { display: flex; align-items: stretch; gap: 6px; height: 186px; }
+.chart { display: flex; align-items: stretch; justify-content: center; gap: 6px; height: 186px; }
 @media (max-width: 420px) { .chart { gap: 4px; height: 170px; } }
 .bar {
   flex: 1 1 0;
+  max-width: 96px;
   min-width: 0;
   display: flex;
   flex-direction: column;
