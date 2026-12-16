@@ -213,6 +213,7 @@ body.view-stats .topbar-tools { display: none; }
 @media (min-width: 720px) { .hero-copy h1 { font-size: 30px; } }
 .hero-sub { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.62; max-width: 640px; }
 .hero-sub b { color: var(--ink-3); font-weight: 700; }
+.hero-sub-note { display: block; margin-top: 4px; font-size: 12.5px; color: var(--muted-2); }
 .hero-stamp {
   display: inline-flex;
   align-items: center;

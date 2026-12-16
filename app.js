@@ -211,7 +211,7 @@
 
   function renderChips() {
     // 채용구분: 현재 법인·기간 조건 안에서의 분포
-    const baseForCat = state.jobs.filter((j) => passFilters(j, { ignoreCat: true, ignoreRegion: true, ignoreQuery: true }));
+    const baseForCat = state.jobs.filter((j) => !mapSkipped(j) && passFilters(j, { ignoreCat: true, ignoreRegion: true, ignoreQuery: true }));
     const catCount = countBy(baseForCat, (j) => j.category);
     const catOrder = [...catCount.entries()].sort((a, b) => b[1] - a[1]);
     const catWrap = $('#catChips');
@@ -220,7 +220,7 @@
     catOrder.forEach(([name, n]) => catWrap.appendChild(chipEl(name, 'cat', name, n)));
 
     // 지역(시·도)
-    const baseForRegion = state.jobs.filter((j) => passFilters(j, { ignoreRegion: true, ignoreQuery: true }));
+    const baseForRegion = state.jobs.filter((j) => !mapSkipped(j) && passFilters(j, { ignoreRegion: true, ignoreQuery: true }));
     const regCount = countBy(baseForRegion, (j) => regionOf(j)._sido);
     const regionOrder = [...regCount.entries()].sort((a, b) => {
       const ia = SIDO_ORDER.indexOf(a[0]);
@@ -249,7 +249,7 @@
     $('#sigunguLabel').textContent = state.region === '본부' ? '부서'
       : state.region === '전국' ? '지역' : '시·군·구';
 
-    const base = state.jobs.filter((j) => passFilters(j, { ignoreSigungu: true, ignoreQuery: true }));
+    const base = state.jobs.filter((j) => !mapSkipped(j) && passFilters(j, { ignoreSigungu: true, ignoreQuery: true }));
     const counts = countBy(base, (j) => regionOf(j)._sub);
     const whole = `${state.region} 전체`;
     if (state.sigungu !== 'all' && !counts.has(state.sigungu)) state.sigungu = 'all';  // 사라진 세부 지역 선택은 초기화
@@ -369,8 +369,15 @@
   const hasGeo = (job) => !!(job.geo && Number.isFinite(job.geo.lat) && Number.isFinite(job.geo.lng));
   const placeKeyOf = (geo) => `${geo.lat.toFixed(3)},${geo.lng.toFixed(3)}`;
 
+  /* 채용지도는 지역 농·축협(전국 1,000여 개 조합) 공고를 그리지 않는다.
+     중앙회·금융·경제·유통·계열사 공고만 지도·목록·요약에 올리고, 농·축협은 채용공고 탭에서 본다. */
+  const MAP_OFF_GROUP = 'coop';
+  function mapSkipped(job) {
+    return state.view === 'map' && job.group === MAP_OFF_GROUP;
+  }
+
   function mapJobs() {
-    return state.jobs.filter((j) => hasGeo(j) && passFilters(j));
+    return state.jobs.filter((j) => !mapSkipped(j) && hasGeo(j) && passFilters(j));
   }
 
   function buildPlaces(jobs) {
@@ -1342,11 +1349,20 @@
     if (panel && slot && panel.parentElement !== slot) slot.appendChild(panel);
   }
 
+  /* 채용지도 탭에서는 '농·축협' 세그먼트를 감춘다(지도에 그리지 않는 법인이므로).
+     채용공고·채용통계 탭으로 돌아가면 다시 보인다. */
+  function syncMapFilters() {
+    const btn = $('#groupSeg button[data-group="coop"]');
+    if (btn) btn.hidden = state.view === 'map';
+  }
+
   const hashForView = () => (state.view === 'map' ? '#map' : state.view === 'stats' ? '#stats' : '');
 
   function setView(view, { hash = true } = {}) {
     if (state.openId) closeSheet();
+    const prevMap = state.view === 'map';
     state.view = view;
+    syncMapFilters();
     $('#viewJobs').hidden = view !== 'jobs';
     $('#viewStats').hidden = view !== 'stats';
     $('#viewMap').hidden = view !== 'map';
@@ -1360,12 +1376,19 @@
       return;
     }
     if (view === 'map') {
+      // 채용공고 탭에서 '농·축협'만 골라 둔 채 지도로 넘어오면 지도가 비므로 '전체'로 돌린다
+      if (state.group === MAP_OFF_GROUP) {
+        state.group = 'all';
+        syncControls();
+      }
+      renderChips();   // 칩 건수도 지도 기준(농·축협 제외)으로 다시 센다
       renderMap();
       if (!MAP.fitted) { MAP.fitted = true; fitMap(); }
       layoutMap();
       if (hash) setHash('#map');
       return;
     }
+    if (prevMap) renderChips();   // 지도 기준으로 센 칩 건수를 농·축협 포함으로 되돌린다
     if (hash) setHash('');
   }
 

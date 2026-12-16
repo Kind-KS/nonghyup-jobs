@@ -543,7 +543,15 @@ def main():
             check("지도 범례 4단계", page.locator(".map-legend .lg").count() == 4,
                   str(page.locator(".map-legend .lg").count()))
 
-            # 3) 마커 · 클러스터 · 집계
+            # 3) 마커 · 클러스터 · 집계 — 채용지도는 지역 농·축협(coop)을 그리지 않는다
+            map_open = [j for j in open_jobs if j["group"] != "coop"]
+            coop_open = [j for j in open_jobs if j["group"] == "coop"]
+            map_total = len([j for j in data["jobs"] if j["group"] != "coop"])
+            check("채용지도에서 '농·축협' 세그먼트 숨김",
+                  page.locator('#groupSeg button[data-group="coop"]').is_hidden())
+            check("채용지도 법인 세그먼트는 3개(농·축협 감춤)",
+                  page.locator("#groupSeg button[data-group]:visible").count() == 3,
+                  str(page.locator("#groupSeg button[data-group]:visible").count()))
             pins = page.locator("#mapCanvas .map-pin").count()
             clusters = page.locator("#mapCanvas .map-cluster").count()
             check(f"지도에 마커/클러스터 표시 (마커 {pins} · 클러스터 {clusters})", pins + clusters > 0)
@@ -552,36 +560,41 @@ def main():
                 check(f"지도 타일 {tiles}장 로드", True)
             else:
                 skip("지도 타일 로드", "이 환경에서 타일 서버 접속 불가")
-            check(f"지도 공고 = 진행중 {len(open_jobs)}건",
-                  page.inner_text("#mapTotal").replace(",", "") == str(len(open_jobs)),
+            check(f"지도 공고 = 농·축협 제외 진행중 {len(map_open)}건 (농·축협 {len(coop_open)}건 빠짐)",
+                  page.inner_text("#mapTotal").replace(",", "") == str(len(map_open)),
                   page.inner_text("#mapTotal"))
-            check(f"정확 위치 {exact_n}건 표시",
-                  page.inner_text("#mapExact").replace(",", "") == str(exact_n),
+            map_exact = len([j for j in map_open if j["geo"]["precision"] == "exact"])
+            check(f"정확 위치 {map_exact}건 표시",
+                  page.inner_text("#mapExact").replace(",", "") == str(map_exact),
                   page.inner_text("#mapExact"))
-            approx_n = len(open_jobs) - exact_n
-            check(f"대표 위치 {approx_n}건 표시",
-                  page.inner_text("#mapApprox").replace(",", "") == str(approx_n),
+            map_approx = len(map_open) - map_exact
+            check(f"대표 위치 {map_approx}건 표시",
+                  page.inner_text("#mapApprox").replace(",", "") == str(map_approx),
                   page.inner_text("#mapApprox"))
-            places = {(round(j["geo"]["lat"], 3), round(j["geo"]["lng"], 3)) for j in open_jobs}
+            places = {(round(j["geo"]["lat"], 3), round(j["geo"]["lng"], 3)) for j in map_open}
             check(f"마커 지점 {len(places)}곳",
                   page.inner_text("#mapPlaces").replace(",", "") == str(len(places)),
                   page.inner_text("#mapPlaces"))
-            check(f"지도 범위 목록 {len(open_jobs)}건",
-                  page.inner_text("#mapCount").replace(",", "") == str(len(open_jobs)),
+            check(f"지도 범위 목록 {len(map_open)}건",
+                  page.inner_text("#mapCount").replace(",", "") == str(len(map_open)),
                   page.inner_text("#mapCount"))
-            check("범위 목록에도 정확도 배지", page.locator("#mapJobList .geo-tag").count() > 0,
+            check(f"지도 목록에 농·축협 공고 0건 (전체 {len(map_open)}건)",
+                  page.locator("#mapJobList .badge.corp.coop").count() == 0
+                  and page.locator("#mapJobList .job").count() == len(map_open),
+                  f"농·축협 배지 {page.locator('#mapJobList .badge.corp.coop').count()}건 / 목록 {page.locator('#mapJobList .job').count()}건")
+            check("지도 목록에도 정확도 배지", page.locator("#mapJobList .geo-tag").count() > 0,
                   str(page.locator("#mapJobList .geo-tag").count()))
             page.screenshot(path="/workspace/downloads/nonghyup_jobs_map_desktop.png")
 
             # 4) 필터 연동
             page.locator('#groupSeg button[data-group="finance"]').click()
             page.wait_for_timeout(1100)
-            fin_n = len([j for j in open_jobs if j["group"] == "finance"])
+            fin_n = len([j for j in map_open if j["group"] == "finance"])
             check(f"지도 필터(중앙회·금융) = {fin_n}건",
                   page.inner_text("#mapTotal").replace(",", "") == str(fin_n),
                   page.inner_text("#mapTotal"))
             fin_places = {(round(j["geo"]["lat"], 3), round(j["geo"]["lng"], 3))
-                          for j in open_jobs if j["group"] == "finance"}
+                          for j in map_open if j["group"] == "finance"}
             check(f"필터 후 마커 지점 {len(fin_places)}곳",
                   page.inner_text("#mapPlaces").replace(",", "") == str(len(fin_places)),
                   page.inner_text("#mapPlaces"))
@@ -599,17 +612,72 @@ def main():
             # 마감 공고 포함 토글도 지도에 그대로 걸린다 (마감 공고도 좌표가 있어야 보인다)
             page.locator(".switch").click()
             page.wait_for_timeout(1300)
-            check(f"지도 '마감 공고 포함' = 전체 {total_n}건",
-                  page.inner_text("#mapTotal").replace(",", "") == str(total_n),
+            check(f"지도 '마감 공고 포함' = 농·축협 제외 전체 {map_total}건",
+                  page.inner_text("#mapTotal").replace(",", "") == str(map_total),
                   page.inner_text("#mapTotal"))
             page.locator(".switch").click()
             page.wait_for_timeout(1100)
-            check(f"마감 포함 해제 = 진행중 {len(open_jobs)}건",
-                  page.inner_text("#mapTotal").replace(",", "") == str(len(open_jobs)),
+            check(f"마감 포함 해제 = 진행중 {len(map_open)}건",
+                  page.inner_text("#mapTotal").replace(",", "") == str(len(map_open)),
                   page.inner_text("#mapTotal"))
 
+            # 4b) 농·축협은 지도에서 빠지고 채용공고 탭에서는 그대로 보인다
+            page.get_by_role("tab", name="채용공고").click()
+            page.wait_for_timeout(400)
+            coop_btn = page.locator('#groupSeg button[data-group="coop"]')
+            check("채용공고 탭에서는 '농·축협' 세그먼트 다시 노출", coop_btn.is_visible())
+            check("채용공고 탭 칩 '전체' = 진행중 전체({0}건)".format(len(open_jobs)),
+                  page.locator('#regionChips .chip[data-value="all"] .n').inner_text()
+                  == str(len(open_jobs)),
+                  page.locator('#regionChips .chip[data-value="all"] .n').inner_text())
+            coop_btn.click()
+            page.wait_for_timeout(400)
+            check(f"농·축협 필터 {len(coop_open)}건", cards(page).count() == len(coop_open),
+                  f"실제 {cards(page).count()}건")
+            page.get_by_role("tab", name="채용지도").click()
+            page.wait_for_timeout(1500)
+            check("'농·축협' 선택 상태로 지도에 오면 법인 '전체'로 자동 전환",
+                  page.locator('#groupSeg button[data-group="all"]')
+                  .get_attribute("aria-selected") == "true"
+                  and not page.locator('#groupSeg button[data-group="all"]').is_hidden())
+            check("자동 전환 후에도 '농·축협' 세그먼트 숨김", coop_btn.is_hidden())
+            check(f"자동 전환 후 지도 공고 = 농·축협 제외 진행중 {len(map_open)}건",
+                  page.inner_text("#mapTotal").replace(",", "") == str(len(map_open)),
+                  page.inner_text("#mapTotal"))
+            check("지도 탭 칩 '전체'도 농·축협 제외 건수",
+                  page.locator('#regionChips .chip[data-value="all"] .n').inner_text()
+                  == str(len(map_open)),
+                  page.locator('#regionChips .chip[data-value="all"] .n').inner_text())
+            check("지도 안내문에 농·축협 제외 설명",
+                  "농·축협" in page.inner_text(".map-note")
+                  and "제외" in page.inner_text("#viewMap .hero-sub"),
+                  page.inner_text(".map-note")[:60])
+
             # 5) 마커 클릭 → 팝업 → 상세
-            page.locator("#mapCanvas .map-pin").first.click()
+            # 전국 보기에서는 공고가 클러스터로 묶이므로, 클러스터를 펼쳐 마커를 꺼낸다
+            for _ in range(4):
+                if page.locator("#mapCanvas .map-pin").count() > 0:
+                    break
+                if page.locator("#mapCanvas .map-cluster").count() == 0:
+                    break
+                page.locator("#mapCanvas .map-cluster").first.click()
+                page.wait_for_timeout(1300)
+            check("클러스터를 펼치면 개별 마커 표시", page.locator("#mapCanvas .map-pin").count() > 0,
+                  str(page.locator("#mapCanvas .map-pin").count()))
+            # 마커가 상단바·필터에 가리지 않는 자리에 있는 것을 골라 누른다
+            page.locator("#mapCanvas").scroll_into_view_if_needed()
+            page.wait_for_timeout(300)
+            cbox = page.locator("#mapCanvas").bounding_box() or {}
+            top_lim = cbox.get("y", 0) + 60
+            bot_lim = cbox.get("y", 0) + cbox.get("height", 0) - 60
+            hit = None
+            for k in range(page.locator("#mapCanvas .map-pin").count()):
+                b = page.locator("#mapCanvas .map-pin").nth(k).bounding_box() or {}
+                if b and top_lim < b["y"] + b["height"] / 2 < bot_lim:
+                    hit = (b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+                    break
+            check("화면 안에 누를 마커 있음", hit is not None, str(cbox))
+            page.mouse.click(*hit)
             page.wait_for_timeout(700)
             check("마커 팝업 열림", page.locator(".leaflet-popup").is_visible())
             pop_n = page.locator(".pop-job").count()
@@ -656,7 +724,7 @@ def main():
             # 7b) 확대해 둔 뒤 검색·필터로 화면 안 결과가 사라지면 그 결과로 지도를 옮긴다
             page.locator("#mapCanvas .map-cluster").first.click()
             page.wait_for_timeout(1300)
-            far = [j for j in open_jobs if region_of(j)[0] == "제주"]
+            far = [j for j in map_open if region_of(j)[0] == "제주"]
             needle = (far[0]["title_clean"] or far[0]["title"])[:6] if far else ""
             if needle:
                 page.fill("#q", needle)
@@ -686,6 +754,8 @@ def main():
                   + mp_dp.locator("#mapCanvas .map-cluster").count() > 0)
             check("딥링크 지도 페이지 예외 0건", len(dp_err) == 0, "; ".join(dp_err[:2]))
             mp_dp.close()
+            check("지도 조작 중 콘솔 에러 0건", len(errors) == 0, "; ".join(errors[:3]))
+            check("지도 조작 중 페이지 예외 0건", len(page_errors) == 0, "; ".join(page_errors[:3]))
 
             print("[3] 상세 시트", flush=True)
             target = open_ids[0]
@@ -897,11 +967,15 @@ def main():
             check("모바일 지도 가로 스크롤 없음",
                   mp.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"),
                   mp.evaluate("document.documentElement.scrollWidth + '/' + window.innerWidth"))
-            check(f"모바일 지도 목록 {len(open_jobs)}건",
-                  mp.inner_text("#mapCount").replace(",", "") == str(len(open_jobs)),
+            check(f"모바일 지도 목록 {len(map_open)}건",
+                  mp.inner_text("#mapCount").replace(",", "") == str(len(map_open)),
                   mp.inner_text("#mapCount"))
             check("모바일 지도 필터 패널 이동",
                   mp.locator("#mapFilterSlot #filterPanel").count() == 1)
+            check("모바일 지도 '농·축협' 세그먼트 숨김",
+                  mp.locator('#groupSeg button[data-group="coop"]').is_hidden())
+            check("모바일 지도 목록에 농·축협 0건",
+                  mp.locator("#mapJobList .badge.corp.coop").count() == 0)
             mp.screenshot(path="/workspace/downloads/nonghyup_jobs_map_mobile.png")
             mp.locator("#mapJobList .job-hit").first.click()
             mp.wait_for_timeout(600)
