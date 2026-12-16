@@ -3672,8 +3672,98 @@
    "label": "농협중앙회 본관 · 서울 중구 통일로 120",
    "resolved_at": "2026-12-16T08:31:09+09:00",
    "key": "본부 AX전략부|AX전략부"
+  },
+  "강원 강릉시|북강릉농협": {
+   "lat": 37.87751,
+   "lng": 128.82746,
+   "precision": "exact",
+   "method": "office",
+   "label": "북강릉농협",
+   "resolved_at": "2026-12-16T14:02:41+09:00",
+   "key": "강원 강릉시|북강릉농협"
+  },
+  "경기 광주시|남한산성농협": {
+   "lat": 37.39998,
+   "lng": 127.30305,
+   "precision": "sigungu",
+   "method": "sigungu",
+   "label": "경기 광주시 대표 위치",
+   "resolved_at": "2026-12-16T14:02:42+09:00",
+   "key": "경기 광주시|남한산성농협"
+  },
+  "충남 서천군|서천축협": {
+   "lat": 36.08289,
+   "lng": 126.68722,
+   "precision": "exact",
+   "method": "office",
+   "label": "서천축협",
+   "resolved_at": "2026-12-16T14:02:44+09:00",
+   "key": "충남 서천군|서천축협"
+  },
+  "경남 남양동|남양동지점": {
+   "lat": 34.97685,
+   "lng": 128.06369,
+   "precision": "sigungu",
+   "method": "sub-search",
+   "label": "경남 남양동",
+   "resolved_at": "2026-12-16T14:02:48+09:00",
+   "key": "경남 남양동|남양동지점"
+  },
+  "대전 전체|대전축산농협": {
+   "lat": 36.33156,
+   "lng": 127.40335,
+   "precision": "sido",
+   "method": "sido",
+   "label": "대전 대표 위치",
+   "resolved_at": "2026-12-16T14:02:49+09:00",
+   "key": "대전 전체|대전축산농협"
+  },
+  "강원 춘천시|춘천농협": {
+   "lat": 37.88446,
+   "lng": 127.72337,
+   "precision": "exact",
+   "method": "office",
+   "label": "춘천농협",
+   "resolved_at": "2026-12-16T14:02:51+09:00",
+   "key": "강원 춘천시|춘천농협"
+  },
+  "전북 전체|농협사료 전북지사": {
+   "lat": 35.84936,
+   "lng": 126.91396,
+   "precision": "exact",
+   "method": "address",
+   "label": "전북 김제시 하공로 222",
+   "resolved_at": "2026-12-16T14:02:52+09:00",
+   "key": "전북 전체|농협사료 전북지사"
+  },
+  "경북 성주군|선남농협": {
+   "lat": 35.90149,
+   "lng": 128.35161,
+   "precision": "exact",
+   "method": "office",
+   "label": "선남농협",
+   "resolved_at": "2026-12-16T14:02:54+09:00",
+   "key": "경북 성주군|선남농협"
+  },
+  "대전 전체|대덕테크노금융센터": {
+   "lat": 36.42608,
+   "lng": 127.39135,
+   "precision": "exact",
+   "method": "address",
+   "label": "대전광역시 유성구 테크노중앙로 54",
+   "resolved_at": "2026-12-16T14:02:55+09:00",
+   "key": "대전 전체|대덕테크노금융센터"
+  },
+  "세종 전체|세종본부": {
+   "lat": 36.59264,
+   "lng": 127.29179,
+   "precision": "exact",
+   "method": "address",
+   "label": "세종시 조치원읍 군청로 87-16",
+   "resolved_at": "2026-12-16T14:02:57+09:00",
+   "key": "세종 전체|세종본부"
   }
  },
  "source": "OpenStreetMap Nominatim + 통계청 시·군·구 경계(data/sigungu_coords.json)",
- "generated_at": "2026-12-16T08:31:09+09:00"
+ "generated_at": "2026-12-16T14:02:57+09:00"
 }
