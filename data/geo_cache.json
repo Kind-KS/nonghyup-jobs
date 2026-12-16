@@ -3762,8 +3762,62 @@
    "label": "세종시 조치원읍 군청로 87-16",
    "resolved_at": "2026-12-16T14:02:57+09:00",
    "key": "세종 전체|세종본부"
+  },
+  "대구 전체|달성유통센터": {
+   "lat": 35.88631,
+   "lng": 128.59551,
+   "precision": "sido",
+   "method": "sido",
+   "label": "대구 대표 위치",
+   "resolved_at": "2026-12-17T05:08:14+09:00",
+   "key": "대구 전체|달성유통센터"
+  },
+  "충남 공주시|계룡농협": {
+   "lat": 36.47644,
+   "lng": 127.07676,
+   "precision": "sigungu",
+   "method": "sigungu",
+   "label": "충남 공주시 대표 위치",
+   "resolved_at": "2026-12-17T05:08:16+09:00",
+   "key": "충남 공주시|계룡농협"
+  },
+  "경남 남해군|새남해농협": {
+   "lat": 34.84844,
+   "lng": 127.81847,
+   "precision": "exact",
+   "method": "office",
+   "label": "새남해농협",
+   "resolved_at": "2026-12-17T05:08:17+09:00",
+   "key": "경남 남해군|새남해농협"
+  },
+  "경북 경산시|진량농협": {
+   "lat": 35.87157,
+   "lng": 128.82006,
+   "precision": "exact",
+   "method": "office",
+   "label": "진량농협",
+   "resolved_at": "2026-12-17T05:08:18+09:00",
+   "key": "경북 경산시|진량농협"
+  },
+  "경기 의정부|NH농협은행 의정부지점": {
+   "lat": 37.7377,
+   "lng": 127.04605,
+   "precision": "sigungu",
+   "method": "sub-search",
+   "label": "경기 의정부",
+   "resolved_at": "2026-12-17T05:08:21+09:00",
+   "key": "경기 의정부|NH농협은행 의정부지점"
+  },
+  "전북 무주군|무주군지부": {
+   "lat": 36.00638,
+   "lng": 127.66176,
+   "precision": "exact",
+   "method": "address",
+   "label": "전북특별자치도 무주군 무주읍 주계로 106",
+   "resolved_at": "2026-12-17T05:08:22+09:00",
+   "key": "전북 무주군|무주군지부"
   }
  },
  "source": "OpenStreetMap Nominatim + 통계청 시·군·구 경계(data/sigungu_coords.json)",
- "generated_at": "2026-12-16T14:02:57+09:00"
+ "generated_at": "2026-12-17T05:08:22+09:00"
 }

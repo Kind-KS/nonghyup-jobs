@@ -5,25 +5,41 @@
   "농협중앙회",
   "NH농협은행"
  ],
- "generated_at": "2026-12-16T13:58:48+09:00",
- "pages_total": 165,
+ "generated_at": "2026-12-17T05:05:17+09:00",
+ "pages_total": 166,
  "stats": {
-  "jobs": 235,
-  "with_dept": 161,
+  "jobs": 237,
+  "with_dept": 162,
   "by_corp": {
-   "NH농협은행": 186,
+   "NH농협은행": 188,
    "농협중앙회": 49
   },
   "by_dept_scope": {
-   "none": 74,
-   "branch": 90,
+   "none": 75,
+   "branch": 91,
    "hq": 71
   },
   "first_start": "2026-08-25",
   "last_start": "2026-12-17",
-  "departments": 104
+  "departments": 105
  },
  "jobs": [
+  {
+   "id": "91941",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 의정부지점 사무지원직(파트타이머) 채용공고",
+   "title_clean": "NH농협은행 의정부지점 사무지원직(파트타이머) 채용공고",
+   "category": "파트타임",
+   "region": "경기 의정부",
+   "region_sido": "경기",
+   "office": "NH농협은행 의정부지점",
+   "start": "2026-12-16",
+   "end": "2026-12-20",
+   "period": "2026-12-16 ~ 2026-12-20",
+   "dept": "",
+   "dept_scope": "",
+   "first_seen": "2026-12-17"
+  },
   {
    "id": "91934",
    "corp": "NH농협은행",
@@ -39,6 +55,22 @@
    "dept": "",
    "dept_scope": "",
    "first_seen": "2026-12-16"
+  },
+  {
+   "id": "91923",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 무주군지부 사무지원직(파트타이머) 채용공고",
+   "title_clean": "NH농협은행 무주군지부 사무지원직(파트타이머) 채용공고",
+   "category": "파트타임",
+   "region": "전북 무주군",
+   "region_sido": "전북",
+   "office": "무주군지부",
+   "start": "2026-12-16",
+   "end": "2026-12-22",
+   "period": "2026-12-16 ~ 2026-12-22",
+   "dept": "무주군지부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-17"
   },
   {
    "id": "91919",
