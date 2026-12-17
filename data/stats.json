@@ -5,23 +5,23 @@
   "농협중앙회",
   "NH농협은행"
  ],
- "generated_at": "2026-12-17T05:05:17+09:00",
- "pages_total": 166,
+ "generated_at": "2026-12-17T11:52:36+09:00",
+ "pages_total": 167,
  "stats": {
-  "jobs": 237,
-  "with_dept": 162,
+  "jobs": 240,
+  "with_dept": 164,
   "by_corp": {
-   "NH농협은행": 188,
-   "농협중앙회": 49
+   "NH농협은행": 189,
+   "농협중앙회": 51
   },
   "by_dept_scope": {
-   "none": 75,
-   "branch": 91,
+   "none": 76,
+   "branch": 93,
    "hq": 71
   },
   "first_start": "2026-08-25",
-  "last_start": "2026-12-17",
-  "departments": 105
+  "last_start": "2026-12-21",
+  "departments": 107
  },
  "jobs": [
   {
@@ -217,6 +217,22 @@
    "first_seen": "2026-12-16"
   },
   {
+   "id": "91889",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 화양지점 사무지원직(파트타이머) 채용 공고",
+   "title_clean": "NH농협은행 화양지점 사무지원직(파트타이머) 채용 공고",
+   "category": "파트타임",
+   "region": "강북 전체",
+   "region_sido": "본부",
+   "office": "화양지점",
+   "start": "2026-12-21",
+   "end": "2026-12-30",
+   "period": "2026-12-21 ~ 2026-12-30",
+   "dept": "",
+   "dept_scope": "",
+   "first_seen": "2026-12-17"
+  },
+  {
    "id": "91888",
    "corp": "NH농협은행",
    "title": "농업금융부 전문계약직 직원 채용공고",
@@ -247,6 +263,38 @@
    "dept": "",
    "dept_scope": "",
    "first_seen": "2026-12-16"
+  },
+  {
+   "id": "91884",
+   "corp": "농협중앙회",
+   "title": "농협중앙회 서귀포시지부 일반계약직 채용 공고",
+   "title_clean": "농협중앙회 서귀포시지부 일반계약직 채용 공고",
+   "category": "일반계약직",
+   "region": "제주 서귀포시",
+   "region_sido": "제주",
+   "office": "농협중앙회 서귀포시지부",
+   "start": "2026-12-17",
+   "end": "2026-12-24",
+   "period": "2026-12-17 ~ 2026-12-24",
+   "dept": "서귀포시지부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-17"
+  },
+  {
+   "id": "91883",
+   "corp": "농협중앙회",
+   "title": "농협중앙회 제주시지부 일반계약직 채용 공고",
+   "title_clean": "농협중앙회 제주시지부 일반계약직 채용 공고",
+   "category": "일반계약직",
+   "region": "제주 제주시",
+   "region_sido": "제주",
+   "office": "농협중앙회 제주시지부",
+   "start": "2026-12-17",
+   "end": "2026-12-24",
+   "period": "2026-12-17 ~ 2026-12-24",
+   "dept": "제주시지부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-17"
   },
   {
    "id": "91878",
