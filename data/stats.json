@@ -5,25 +5,121 @@
   "농협중앙회",
   "NH농협은행"
  ],
- "generated_at": "2026-12-17T11:52:36+09:00",
- "pages_total": 167,
+ "generated_at": "2026-12-17T20:21:11+09:00",
+ "pages_total": 168,
  "stats": {
-  "jobs": 240,
-  "with_dept": 164,
+  "jobs": 247,
+  "with_dept": 168,
   "by_corp": {
-   "NH농협은행": 189,
-   "농협중앙회": 51
+   "NH농협은행": 194,
+   "농협중앙회": 53
   },
   "by_dept_scope": {
-   "none": 76,
-   "branch": 93,
-   "hq": 71
+   "none": 79,
+   "branch": 95,
+   "hq": 73
   },
   "first_start": "2026-08-25",
   "last_start": "2026-12-21",
-  "departments": 107
+  "departments": 108
  },
  "jobs": [
+  {
+   "id": "91966",
+   "corp": "NH농협은행",
+   "title": "제천시청<출> 차량등록사업소 금융텔러직 신규채용",
+   "title_clean": "제천시청<출> 차량등록사업소 금융텔러직 신규채용",
+   "category": "기타",
+   "region": "충북 제천시",
+   "region_sido": "충북",
+   "office": "제천시청<출>",
+   "start": "2026-12-17",
+   "end": "2026-12-22",
+   "period": "2026-12-17 ~ 2026-12-22",
+   "dept": "",
+   "dept_scope": "",
+   "first_seen": "2026-12-17"
+  },
+  {
+   "id": "91962",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 제주경영지원단 일반계약직 채용 공고",
+   "title_clean": "NH농협은행 제주경영지원단 일반계약직 채용 공고",
+   "category": "일반계약직",
+   "region": "제주 전체",
+   "region_sido": "제주",
+   "office": "제주경영지원단",
+   "start": "2026-12-17",
+   "end": "2026-12-22",
+   "period": "2026-12-17 ~ 2026-12-22",
+   "dept": "제주경영지원단",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-17"
+  },
+  {
+   "id": "91961",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 부천시지부 산전후대체직 직원 채용공고",
+   "title_clean": "NH농협은행 부천시지부 산전후대체직 직원 채용공고",
+   "category": "산전후대체직",
+   "region": "경기 부천시",
+   "region_sido": "경기",
+   "office": "부천시지부",
+   "start": "2026-12-17",
+   "end": "2026-12-21",
+   "period": "2026-12-17 ~ 2026-12-21",
+   "dept": "부천시지부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-17"
+  },
+  {
+   "id": "91959",
+   "corp": "NH농협은행",
+   "title": "농협은행 신장지점 사무지원직(PT) 채용 공고",
+   "title_clean": "농협은행 신장지점 사무지원직(PT) 채용 공고",
+   "category": "파트타임",
+   "region": "경기 하남시",
+   "region_sido": "경기",
+   "office": "농협은행 신장지점",
+   "start": "2026-12-17",
+   "end": "2026-12-21",
+   "period": "2026-12-17 ~ 2026-12-21",
+   "dept": "",
+   "dept_scope": "",
+   "first_seen": "2026-12-17"
+  },
+  {
+   "id": "91955",
+   "corp": "농협중앙회",
+   "title": "상호금융기획부 일반계약직(비서) 채용 공고",
+   "title_clean": "상호금융기획부 일반계약직(비서) 채용 공고",
+   "category": "일반계약직",
+   "region": "본부 전체",
+   "region_sido": "본부",
+   "office": "상호금융기획부",
+   "start": "2026-12-17",
+   "end": "2026-12-23",
+   "period": "2026-12-17 ~ 2026-12-23",
+   "dept": "상호금융기획부",
+   "dept_scope": "hq",
+   "first_seen": "2026-12-17"
+  },
+  {
+   "id": "91954",
+   "corp": "농협중앙회",
+   "title": "인재개발원 일반계약직(교육콘텐츠 기획·제작PD) 채용 공고",
+   "title_clean": "인재개발원 일반계약직(교육콘텐츠 기획·제작PD) 채용 공고",
+   "category": "일반계약직",
+   "region": "본부 전체",
+   "region_sido": "본부",
+   "office": "인재개발원",
+   "start": "2026-12-17",
+   "end": "2026-12-23",
+   "period": "2026-12-17 ~ 2026-12-23",
+   "dept": "인재개발원",
+   "dept_scope": "hq",
+   "first_seen": "2026-12-17"
+  },
   {
    "id": "91941",
    "corp": "NH농협은행",
@@ -3863,6 +3959,22 @@
    "dept": "고객행복센터",
    "dept_scope": "hq",
    "first_seen": "2026-12-16"
+  },
+  {
+   "id": "88636",
+   "corp": "NH농협은행",
+   "title": "전산 테스트 공고",
+   "title_clean": "전산 테스트 공고",
+   "category": "일반계약직",
+   "region": "본부 전체",
+   "region_sido": "본부",
+   "office": "본부",
+   "start": "2026-12-17",
+   "end": "2026-12-18",
+   "period": "2026-12-17 ~ 2026-12-18",
+   "dept": "",
+   "dept_scope": "",
+   "first_seen": "2026-12-17"
   }
  ]
 }
