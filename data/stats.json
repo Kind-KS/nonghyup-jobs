@@ -5,18 +5,18 @@
   "농협중앙회",
   "NH농협은행"
  ],
- "generated_at": "2026-12-21T00:55:44+09:00",
- "pages_total": 172,
+ "generated_at": "2026-12-21T10:39:17+09:00",
+ "pages_total": 173,
  "stats": {
-  "jobs": 257,
-  "with_dept": 175,
+  "jobs": 258,
+  "with_dept": 176,
   "by_corp": {
-   "NH농협은행": 202,
+   "NH농협은행": 203,
    "농협중앙회": 55
   },
   "by_dept_scope": {
+   "branch": 100,
    "none": 82,
-   "branch": 99,
    "hq": 76
   },
   "first_start": "2026-08-25",
@@ -24,6 +24,22 @@
   "departments": 113
  },
  "jobs": [
+  {
+   "id": "92039",
+   "corp": "NH농협은행",
+   "title": "[재공고] NH농협은행 광명시지부 금융텔러직(차량) 신규 채용",
+   "title_clean": "[재공고] NH농협은행 광명시지부 금융텔러직(차량) 신규 채용",
+   "category": "기타",
+   "region": "경기 광명시",
+   "region_sido": "경기",
+   "office": "NH농협은행 경기본부",
+   "start": "2026-12-21",
+   "end": "2026-12-25",
+   "period": "2026-12-21 ~ 2026-12-25",
+   "dept": "경기본부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-21"
+  },
   {
    "id": "92022",
    "corp": "NH농협은행",
