@@ -5,25 +5,57 @@
   "농협중앙회",
   "NH농협은행"
  ],
- "generated_at": "2026-12-22T12:37:29+09:00",
- "pages_total": 176,
+ "generated_at": "2026-12-22T21:07:53+09:00",
+ "pages_total": 175,
  "stats": {
-  "jobs": 270,
-  "with_dept": 181,
+  "jobs": 274,
+  "with_dept": 184,
   "by_corp": {
-   "NH농협은행": 212,
+   "NH농협은행": 216,
    "농협중앙회": 58
   },
   "by_dept_scope": {
-   "none": 89,
-   "hq": 77,
-   "branch": 104
+   "branch": 106,
+   "none": 90,
+   "hq": 78
   },
   "first_start": "2026-08-25",
   "last_start": "2026-12-23",
-  "departments": 116
+  "departments": 118
  },
  "jobs": [
+  {
+   "id": "92116",
+   "corp": "NH농협은행",
+   "title": "농협은행 김제시지부 사무지원직(파트타이머) 채용공고",
+   "title_clean": "농협은행 김제시지부 사무지원직(파트타이머) 채용공고",
+   "category": "파트타임",
+   "region": "전북 김제시",
+   "region_sido": "전북",
+   "office": "김제시지부",
+   "start": "2026-12-22",
+   "end": "2026-12-27",
+   "period": "2026-12-22 ~ 2026-12-27",
+   "dept": "김제시지부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-22"
+  },
+  {
+   "id": "92112",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 마산합포구청<출> 산전후대체직 채용",
+   "title_clean": "NH농협은행 마산합포구청<출> 산전후대체직 채용",
+   "category": "산전후대체직",
+   "region": "경남 창원시",
+   "region_sido": "경남",
+   "office": "농협은행 마산합포구청<출>",
+   "start": "2026-12-22",
+   "end": "2026-12-27",
+   "period": "2026-12-22 ~ 2026-12-27",
+   "dept": "",
+   "dept_scope": "",
+   "first_seen": "2026-12-22"
+  },
   {
    "id": "92107",
    "corp": "NH농협은행",
@@ -54,6 +86,22 @@
    "period": "2026-12-23 ~ 2026-12-27",
    "dept": "",
    "dept_scope": "",
+   "first_seen": "2026-12-22"
+  },
+  {
+   "id": "92099",
+   "corp": "NH농협은행",
+   "title": "소비자보호부 민원조사역 채용",
+   "title_clean": "소비자보호부 민원조사역 채용",
+   "category": "일반계약직",
+   "region": "본부 전체",
+   "region_sido": "본부",
+   "office": "소비자보호부",
+   "start": "2026-12-21",
+   "end": "2026-12-28",
+   "period": "2026-12-21 ~ 2026-12-28",
+   "dept": "소비자보호부",
+   "dept_scope": "hq",
    "first_seen": "2026-12-22"
   },
   {
@@ -167,6 +215,22 @@
    "dept": "경산시지부",
    "dept_scope": "branch",
    "first_seen": "2026-12-21"
+  },
+  {
+   "id": "92040",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 영동군지부 사무지원직(파트타이머) 채용 공고",
+   "title_clean": "NH농협은행 영동군지부 사무지원직(파트타이머) 채용 공고",
+   "category": "파트타임",
+   "region": "충북 영동군",
+   "region_sido": "충북",
+   "office": "영동군지부",
+   "start": "2026-12-21",
+   "end": "2026-12-31",
+   "period": "2026-12-21 ~ 2026-12-31",
+   "dept": "영동군지부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-22"
   },
   {
    "id": "92039",
