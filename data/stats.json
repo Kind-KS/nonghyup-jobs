@@ -5,25 +5,57 @@
   "농협중앙회",
   "NH농협은행"
  ],
- "generated_at": "2026-12-22T21:07:53+09:00",
+ "generated_at": "2026-12-23T11:55:58+09:00",
  "pages_total": 175,
  "stats": {
-  "jobs": 274,
-  "with_dept": 184,
+  "jobs": 277,
+  "with_dept": 187,
   "by_corp": {
-   "NH농협은행": 216,
+   "NH농협은행": 219,
    "농협중앙회": 58
   },
   "by_dept_scope": {
-   "branch": 106,
+   "branch": 109,
    "none": 90,
    "hq": 78
   },
   "first_start": "2026-08-25",
   "last_start": "2026-12-23",
-  "departments": 118
+  "departments": 119
  },
  "jobs": [
+  {
+   "id": "92130",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 경북본부 금융텔러직(차량) 신규 채용(경산시)",
+   "title_clean": "NH농협은행 경북본부 금융텔러직(차량) 신규 채용(경산시)",
+   "category": "일반계약직",
+   "region": "경북 경산시",
+   "region_sido": "경북",
+   "office": "경산시지부",
+   "start": "2026-12-23",
+   "end": "2026-12-27",
+   "period": "2026-12-23 ~ 2026-12-27",
+   "dept": "경산시지부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-23"
+  },
+  {
+   "id": "92121",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 부산여신관리단 일반계약직 직원 신규채용",
+   "title_clean": "NH농협은행 부산여신관리단 일반계약직 직원 신규채용",
+   "category": "일반계약직",
+   "region": "부산 부산본부",
+   "region_sido": "부산",
+   "office": "부산여신관리단",
+   "start": "2026-12-23",
+   "end": "2026-12-27",
+   "period": "2026-12-23 ~ 2026-12-27",
+   "dept": "부산여신관리단",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-23"
+  },
   {
    "id": "92116",
    "corp": "NH농협은행",
@@ -199,6 +231,22 @@
    "dept": "개인고객부",
    "dept_scope": "hq",
    "first_seen": "2026-12-22"
+  },
+  {
+   "id": "92045",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 속초시지부 산전후대체직 채용공고",
+   "title_clean": "NH농협은행 속초시지부 산전후대체직 채용공고",
+   "category": "산전후대체직",
+   "region": "강원 속초시",
+   "region_sido": "강원",
+   "office": "NH농협은행 속초시지부",
+   "start": "2026-12-23",
+   "end": "2026-12-29",
+   "period": "2026-12-23 ~ 2026-12-29",
+   "dept": "속초시지부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-23"
   },
   {
    "id": "92041",
