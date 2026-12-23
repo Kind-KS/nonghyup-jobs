@@ -5,25 +5,73 @@
   "농협중앙회",
   "NH농협은행"
  ],
- "generated_at": "2026-12-23T11:55:58+09:00",
- "pages_total": 175,
+ "generated_at": "2026-12-23T20:53:53+09:00",
+ "pages_total": 177,
  "stats": {
-  "jobs": 277,
-  "with_dept": 187,
+  "jobs": 280,
+  "with_dept": 190,
   "by_corp": {
-   "NH농협은행": 219,
+   "NH농협은행": 222,
    "농협중앙회": 58
   },
   "by_dept_scope": {
-   "branch": 109,
+   "branch": 112,
    "none": 90,
    "hq": 78
   },
   "first_start": "2026-08-25",
   "last_start": "2026-12-23",
-  "departments": 119
+  "departments": 120
  },
  "jobs": [
+  {
+   "id": "92157",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 전북본부 금융텔러직 직원 채용 재공고(익산시 차량등록사업소)",
+   "title_clean": "NH농협은행 전북본부 금융텔러직 직원 채용 재공고(익산시 차량등록사업소)",
+   "category": "기타",
+   "region": "전북 익산시",
+   "region_sido": "전북",
+   "office": "농협은행 전북본부",
+   "start": "2026-12-23",
+   "end": "2026-12-27",
+   "period": "2026-12-23 ~ 2026-12-27",
+   "dept": "전북본부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-23"
+  },
+  {
+   "id": "92155",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 전남광주동부사업부(순천시) 일반계약직 신규채용",
+   "title_clean": "NH농협은행 전남광주동부사업부(순천시) 일반계약직 신규채용",
+   "category": "일반계약직",
+   "region": "전남 순천시",
+   "region_sido": "전남",
+   "office": "전남광주동부사업부",
+   "start": "2026-12-23",
+   "end": "2026-12-28",
+   "period": "2026-12-23 ~ 2026-12-28",
+   "dept": "전남광주동부사업부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-23"
+  },
+  {
+   "id": "92133",
+   "corp": "NH농협은행",
+   "title": "인천본부 인천여신관리단 일반계약직 직원 채용공고",
+   "title_clean": "인천본부 인천여신관리단 일반계약직 직원 채용공고",
+   "category": "일반계약직",
+   "region": "인천 인천본부",
+   "region_sido": "인천",
+   "office": "인천본부",
+   "start": "2026-12-23",
+   "end": "2026-12-29",
+   "period": "2026-12-23 ~ 2026-12-29",
+   "dept": "인천본부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-23"
+  },
   {
    "id": "92130",
    "corp": "NH농협은행",
