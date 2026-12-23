@@ -106,7 +106,13 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+  // 링크는 http(s) 주소만 허용한다(공고 데이터에 javascript: 등이 섞여도 실행하지 않도록).
+  function safeHref(u) {
+    const s = String(u == null ? '' : u).trim();
+    return /^https?:\/\//i.test(s) && !/[\u0000-\u001f\u007f]/.test(s) ? s : '';
   }
   const squash = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
 
@@ -755,7 +761,7 @@
     $('#sheetBody').innerHTML = parts.join('');
     syncApplyButton(job, d);
     const link = $('#sheetLink');
-    link.href = job.url || 'https://with.nonghyup.com/jbnf/jbnfLst.do';
+    link.href = safeHref(job.url) || 'https://with.nonghyup.com/jbnf/jbnfLst.do';
   }
 
   const sheet = $('#sheet');
