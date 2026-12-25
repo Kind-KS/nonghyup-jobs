@@ -5,25 +5,41 @@
   "농협중앙회",
   "NH농협은행"
  ],
- "generated_at": "2026-12-25T11:53:28+09:00",
+ "generated_at": "2026-12-25T20:52:48+09:00",
  "pages_total": 180,
  "stats": {
-  "jobs": 286,
-  "with_dept": 192,
+  "jobs": 287,
+  "with_dept": 193,
   "by_corp": {
-   "NH농협은행": 228,
+   "NH농협은행": 229,
    "농협중앙회": 58
   },
   "by_dept_scope": {
+   "branch": 114,
    "hq": 79,
-   "none": 94,
-   "branch": 113
+   "none": 94
   },
   "first_start": "2026-08-25",
-  "last_start": "2026-12-24",
+  "last_start": "2026-12-25",
   "departments": 122
  },
  "jobs": [
+  {
+   "id": "92207",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 전북본부 행복채움금융센터 일반계약직 채용 재공고",
+   "title_clean": "NH농협은행 전북본부 행복채움금융센터 일반계약직 채용 재공고",
+   "category": "일반계약직",
+   "region": "전북 전북본부",
+   "region_sido": "전북",
+   "office": "농협은행 전북본부",
+   "start": "2026-12-25",
+   "end": "2027-01-03",
+   "period": "2026-12-25 ~ 2027-01-03",
+   "dept": "전북본부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-25"
+  },
   {
    "id": "92194",
    "corp": "NH농협은행",
