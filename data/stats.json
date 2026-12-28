@@ -5,25 +5,41 @@
   "농협중앙회",
   "NH농협은행"
  ],
- "generated_at": "2026-12-27T20:31:07+09:00",
+ "generated_at": "2026-12-28T11:27:55+09:00",
  "pages_total": 180,
  "stats": {
-  "jobs": 287,
-  "with_dept": 193,
+  "jobs": 289,
+  "with_dept": 194,
   "by_corp": {
-   "NH농협은행": 229,
+   "NH농협은행": 231,
    "농협중앙회": 58
   },
   "by_dept_scope": {
+   "none": 95,
    "branch": 114,
-   "hq": 79,
-   "none": 94
+   "hq": 80
   },
   "first_start": "2026-08-25",
-  "last_start": "2026-12-25",
-  "departments": 122
+  "last_start": "2026-12-28",
+  "departments": 123
  },
  "jobs": [
+  {
+   "id": "92216",
+   "corp": "NH농협은행",
+   "title": "농협은행 구내식당 자치운영위원회 주방 보조 채용 공고",
+   "title_clean": "농협은행 구내식당 자치운영위원회 주방 보조 채용 공고",
+   "category": "파트타임",
+   "region": "본부 전체",
+   "region_sido": "본부",
+   "office": "NH농협은행 구내식당 자치운영위원회",
+   "start": "2026-12-28",
+   "end": "2027-01-04",
+   "period": "2026-12-28 ~ 2027-01-04",
+   "dept": "",
+   "dept_scope": "",
+   "first_seen": "2026-12-28"
+  },
   {
    "id": "92207",
    "corp": "NH농협은행",
@@ -71,6 +87,22 @@
    "dept": "",
    "dept_scope": "",
    "first_seen": "2026-12-24"
+  },
+  {
+   "id": "92191",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 농업·공공금융부문 일반계약직(비서) 채용 공고",
+   "title_clean": "NH농협은행 농업·공공금융부문 일반계약직(비서) 채용 공고",
+   "category": "일반계약직",
+   "region": "본부 농업·공공금융부문",
+   "region_sido": "본부",
+   "office": "농업·공공금융부문",
+   "start": "2026-12-28",
+   "end": "2027-01-03",
+   "period": "2026-12-28 ~ 2027-01-03",
+   "dept": "농업·공공금융부문",
+   "dept_scope": "hq",
+   "first_seen": "2026-12-28"
   },
   {
    "id": "92188",
