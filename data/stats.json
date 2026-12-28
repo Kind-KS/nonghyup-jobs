@@ -5,25 +5,73 @@
   "농협중앙회",
   "NH농협은행"
  ],
- "generated_at": "2026-12-28T11:27:55+09:00",
- "pages_total": 180,
+ "generated_at": "2026-12-28T22:47:12+09:00",
+ "pages_total": 181,
  "stats": {
-  "jobs": 289,
-  "with_dept": 194,
+  "jobs": 293,
+  "with_dept": 198,
   "by_corp": {
-   "NH농협은행": 231,
-   "농협중앙회": 58
+   "NH농협은행": 233,
+   "농협중앙회": 60
   },
   "by_dept_scope": {
+   "branch": 118,
    "none": 95,
-   "branch": 114,
    "hq": 80
   },
   "first_start": "2026-08-25",
-  "last_start": "2026-12-28",
-  "departments": 123
+  "last_start": "2026-12-29",
+  "departments": 124
  },
  "jobs": [
+  {
+   "id": "92237",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 세종본부 금융텔러직(차량) 신규 채용(재공고)",
+   "title_clean": "NH농협은행 세종본부 금융텔러직(차량) 신규 채용(재공고)",
+   "category": "기타",
+   "region": "세종 전체",
+   "region_sido": "세종",
+   "office": "세종본부",
+   "start": "2026-12-28",
+   "end": "2027-01-01",
+   "period": "2026-12-28 ~ 2027-01-01",
+   "dept": "세종본부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-28"
+  },
+  {
+   "id": "92229",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 진주시지부 사무지원직(파트타이머) 채용",
+   "title_clean": "NH농협은행 진주시지부 사무지원직(파트타이머) 채용",
+   "category": "파트타임",
+   "region": "경남 진주시",
+   "region_sido": "경남",
+   "office": "진주시지부",
+   "start": "2026-12-28",
+   "end": "2027-01-03",
+   "period": "2026-12-28 ~ 2027-01-03",
+   "dept": "진주시지부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-28"
+  },
+  {
+   "id": "92226",
+   "corp": "농협중앙회",
+   "title": "농협중앙회 상주시지부 일반계약직 채용 공고",
+   "title_clean": "농협중앙회 상주시지부 일반계약직 채용 공고",
+   "category": "일반계약직",
+   "region": "경북 상주시",
+   "region_sido": "경북",
+   "office": "농협중앙회 상주시지부",
+   "start": "2026-12-29",
+   "end": "2027-01-04",
+   "period": "2026-12-29 ~ 2027-01-04",
+   "dept": "상주시지부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-28"
+  },
   {
    "id": "92216",
    "corp": "NH농협은행",
@@ -38,6 +86,22 @@
    "period": "2026-12-28 ~ 2027-01-04",
    "dept": "",
    "dept_scope": "",
+   "first_seen": "2026-12-28"
+  },
+  {
+   "id": "92214",
+   "corp": "농협중앙회",
+   "title": "농협중앙회 논산시지부 일반계약직 채용공고",
+   "title_clean": "농협중앙회 논산시지부 일반계약직 채용공고",
+   "category": "일반계약직",
+   "region": "충남 논산시",
+   "region_sido": "충남",
+   "office": "논산시지부",
+   "start": "2026-12-29",
+   "end": "2027-01-04",
+   "period": "2026-12-29 ~ 2027-01-04",
+   "dept": "논산시지부",
+   "dept_scope": "branch",
    "first_seen": "2026-12-28"
   },
   {
