@@ -5310,8 +5310,53 @@
    "label": "예천농협",
    "resolved_at": "2026-12-29T13:32:51+09:00",
    "key": "경북 예천군|예천농협"
+  },
+  "전북 김제시|용지농협": {
+   "lat": 35.85415,
+   "lng": 126.95526,
+   "precision": "exact",
+   "method": "office",
+   "label": "용지농협",
+   "resolved_at": "2026-12-29T22:10:38+09:00",
+   "key": "전북 김제시|용지농협"
+  },
+  "전남 전체|남해화학(주) 여수공장": {
+   "lat": 34.89048,
+   "lng": 126.87373,
+   "precision": "sido",
+   "method": "sido",
+   "label": "전남 대표 위치",
+   "resolved_at": "2026-12-29T22:10:40+09:00",
+   "key": "전남 전체|남해화학(주) 여수공장"
+  },
+  "전남 광양시|진상농협": {
+   "lat": 35.01821,
+   "lng": 127.71867,
+   "precision": "exact",
+   "method": "office",
+   "label": "진상농협",
+   "resolved_at": "2026-12-29T22:10:41+09:00",
+   "key": "전남 광양시|진상농협"
+  },
+  "서울 서울본부|서울축산농협": {
+   "lat": 37.5512,
+   "lng": 126.99157,
+   "precision": "sido",
+   "method": "sido",
+   "label": "서울 대표 위치",
+   "resolved_at": "2026-12-29T22:10:43+09:00",
+   "key": "서울 서울본부|서울축산농협"
+  },
+  "전북 전체|농협사료 군산바이오": {
+   "lat": 35.9783,
+   "lng": 126.6363,
+   "precision": "exact",
+   "method": "address",
+   "label": "전북특별자치도 군산시 임해로 447",
+   "resolved_at": "2026-12-29T22:10:44+09:00",
+   "key": "전북 전체|농협사료 군산바이오"
   }
  },
  "source": "OpenStreetMap Nominatim + 통계청 시·군·구 경계(data/sigungu_coords.json)",
- "generated_at": "2026-12-29T13:32:52+09:00"
+ "generated_at": "2026-12-29T22:10:44+09:00"
 }
