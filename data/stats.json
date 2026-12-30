@@ -5,25 +5,57 @@
   "농협중앙회",
   "NH농협은행"
  ],
- "generated_at": "2026-12-29T22:07:16+09:00",
+ "generated_at": "2026-12-30T21:18:41+09:00",
  "pages_total": 182,
  "stats": {
-  "jobs": 293,
-  "with_dept": 198,
+  "jobs": 298,
+  "with_dept": 202,
   "by_corp": {
-   "NH농협은행": 233,
+   "NH농협은행": 238,
    "농협중앙회": 60
   },
   "by_dept_scope": {
-   "branch": 118,
-   "none": 95,
-   "hq": 80
+   "hq": 82,
+   "branch": 120,
+   "none": 96
   },
   "first_start": "2026-08-25",
-  "last_start": "2026-12-29",
-  "departments": 124
+  "last_start": "2026-12-31",
+  "departments": 127
  },
  "jobs": [
+  {
+   "id": "92292",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 NH카드분사(카드가맹점사업팀,카드개인심사팀) 일반계약직직원 채용",
+   "title_clean": "NH농협은행 NH카드분사(카드가맹점사업팀,카드개인심사팀) 일반계약직직원 채용",
+   "category": "일반계약직",
+   "region": "본부 NH카드분사",
+   "region_sido": "본부",
+   "office": "NH농협카드",
+   "start": "2026-12-30",
+   "end": "2027-01-05",
+   "period": "2026-12-30 ~ 2027-01-05",
+   "dept": "NH농협카드",
+   "dept_scope": "hq",
+   "first_seen": "2026-12-30"
+  },
+  {
+   "id": "92278",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 광양시지부 산전후대체직 채용공고",
+   "title_clean": "NH농협은행 광양시지부 산전후대체직 채용공고",
+   "category": "산전후대체직",
+   "region": "전남 광양시",
+   "region_sido": "전남",
+   "office": "광양시지부",
+   "start": "2026-12-30",
+   "end": "2027-01-04",
+   "period": "2026-12-30 ~ 2027-01-04",
+   "dept": "광양시지부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-30"
+  },
   {
    "id": "92237",
    "corp": "NH농협은행",
@@ -39,6 +71,22 @@
    "dept": "세종본부",
    "dept_scope": "branch",
    "first_seen": "2026-12-28"
+  },
+  {
+   "id": "92231",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 길음역지점 사무지원직 직원 채용 공고",
+   "title_clean": "NH농협은행 길음역지점 사무지원직 직원 채용 공고",
+   "category": "파트타임",
+   "region": "강북 전체",
+   "region_sido": "본부",
+   "office": "길음역지점",
+   "start": "2026-12-30",
+   "end": "2027-01-03",
+   "period": "2026-12-30 ~ 2027-01-03",
+   "dept": "",
+   "dept_scope": "",
+   "first_seen": "2026-12-30"
   },
   {
    "id": "92229",
@@ -103,6 +151,22 @@
    "dept": "논산시지부",
    "dept_scope": "branch",
    "first_seen": "2026-12-28"
+  },
+  {
+   "id": "92213",
+   "corp": "NH농협은행",
+   "title": "농협은행 양평군지부 파트타임(사무지원직) 직원 채용공고",
+   "title_clean": "농협은행 양평군지부 파트타임(사무지원직) 직원 채용공고",
+   "category": "파트타임",
+   "region": "경기 양평군",
+   "region_sido": "경기",
+   "office": "양평군지부",
+   "start": "2026-12-31",
+   "end": "2027-01-05",
+   "period": "2026-12-31 ~ 2027-01-05",
+   "dept": "양평군지부",
+   "dept_scope": "branch",
+   "first_seen": "2026-12-30"
   },
   {
    "id": "92207",
@@ -327,6 +391,22 @@
    "dept": "김제시지부",
    "dept_scope": "branch",
    "first_seen": "2026-12-22"
+  },
+  {
+   "id": "92113",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 안전관리단 일반계약직 신규채용",
+   "title_clean": "NH농협은행 안전관리단 일반계약직 신규채용",
+   "category": "일반계약직",
+   "region": "본부 안전관리단",
+   "region_sido": "본부",
+   "office": "안전관리단 비상기획팀",
+   "start": "2026-12-30",
+   "end": "2027-01-08",
+   "period": "2026-12-30 ~ 2027-01-08",
+   "dept": "안전관리단",
+   "dept_scope": "hq",
+   "first_seen": "2026-12-30"
   },
   {
    "id": "92112",
