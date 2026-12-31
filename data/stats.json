@@ -5,25 +5,41 @@
   "농협중앙회",
   "NH농협은행"
  ],
- "generated_at": "2026-12-30T21:18:41+09:00",
- "pages_total": 182,
+ "generated_at": "2026-12-31T21:49:40+09:00",
+ "pages_total": 183,
  "stats": {
-  "jobs": 298,
+  "jobs": 300,
   "with_dept": 202,
   "by_corp": {
-   "NH농협은행": 238,
+   "NH농협은행": 240,
    "농협중앙회": 60
   },
   "by_dept_scope": {
+   "none": 98,
    "hq": 82,
-   "branch": 120,
-   "none": 96
+   "branch": 120
   },
   "first_start": "2026-08-25",
   "last_start": "2026-12-31",
   "departments": 127
  },
  "jobs": [
+  {
+   "id": "92328",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 보령시청출장소 산전후대체직 채용 공고",
+   "title_clean": "NH농협은행 보령시청출장소 산전후대체직 채용 공고",
+   "category": "산전후대체직",
+   "region": "충남 보령시",
+   "region_sido": "충남",
+   "office": "NH농협은행 보령시청출장소",
+   "start": "2026-12-31",
+   "end": "2027-01-08",
+   "period": "2026-12-31 ~ 2027-01-08",
+   "dept": "",
+   "dept_scope": "",
+   "first_seen": "2026-12-31"
+  },
   {
    "id": "92292",
    "corp": "NH농협은행",
@@ -55,6 +71,22 @@
    "dept": "광양시지부",
    "dept_scope": "branch",
    "first_seen": "2026-12-30"
+  },
+  {
+   "id": "92260",
+   "corp": "NH농협은행",
+   "title": "NH농협은행 부여군청<출> 사무지원직(파트타이머) 채용공고",
+   "title_clean": "NH농협은행 부여군청<출> 사무지원직(파트타이머) 채용공고",
+   "category": "파트타임",
+   "region": "충남 부여군",
+   "region_sido": "충남",
+   "office": "부여군청출장소",
+   "start": "2026-12-29",
+   "end": "2027-01-03",
+   "period": "2026-12-29 ~ 2027-01-03",
+   "dept": "",
+   "dept_scope": "",
+   "first_seen": "2026-12-31"
   },
   {
    "id": "92237",
